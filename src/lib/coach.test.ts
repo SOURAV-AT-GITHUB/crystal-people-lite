@@ -1,0 +1,149 @@
+import { describe, expect, it } from "vitest";
+import {
+  checkWithAi,
+  checkWithRules,
+  needsExplanation,
+  quoteIsIn,
+  similarity,
+  type AiAnswer,
+  type PastReview,
+} from "./coach";
+
+const history: PastReview[] = [
+  {
+    month: "2026-11",
+    scores: { outputQuality: 4, attendance: 4, teamwork: 3 },
+    comment:
+      "Output stayed accurate and attendance was back to normal. There was friction with the dispatch team over loading order on two days.",
+  },
+];
+
+describe("needsExplanation", () => {
+  it("flags very low, very high and big jumps", () => {
+    expect(
+      needsExplanation(
+        { outputQuality: 5, attendance: 2, teamwork: 3 },
+        { outputQuality: 5, attendance: 3, teamwork: 3 },
+      ),
+    ).toEqual(["outputQuality", "attendance"]);
+    expect(
+      needsExplanation(
+        { outputQuality: 4, attendance: 4, teamwork: 3 },
+        { outputQuality: 2, attendance: 4, teamwork: 3 },
+      ),
+    ).toEqual(["outputQuality"]);
+  });
+});
+
+describe("quoteIsIn", () => {
+  it("matches ignoring case, spacing and curly quotes", () => {
+    expect(quoteIsIn("He’s a  GREAT team player.", "he's a great team player")).toBe(true);
+    expect(quoteIsIn("He is careful.", "always on time")).toBe(false);
+    expect(quoteIsIn("Anything", "")).toBe(false);
+  });
+});
+
+describe("similarity", () => {
+  it("is high for a pasted comment and low for a different one", () => {
+    const a = "Vikram did his deliveries on time and his reefer logs were complete.";
+    expect(similarity(a, a)).toBe(1);
+    expect(similarity(a, a.replace("Vikram", "He"))).toBeGreaterThan(0.8);
+    expect(similarity(a, "Late five times and one absence without notice.")).toBeLessThan(0.2);
+  });
+});
+
+describe("checkWithRules", () => {
+  it("flags short comments and unexplained extreme scores", () => {
+    const result = checkWithRules(
+      { outputQuality: 4, attendance: 3, teamwork: 2 },
+      "Ravi is a great team player and always helps everyone.",
+      history,
+    );
+    expect(result.source).toBe("rules");
+    const types = result.issues.map((i) => i.type);
+    expect(types).toContain("too_short");
+    // "team" is mentioned, so the rules can't tell teamwork is unexplained; the AI can.
+    expect(types).not.toContain("unexplained_score");
+  });
+
+  it("spots a copy-pasted comment", () => {
+    const result = checkWithRules(history[0].scores, history[0].comment, history);
+    expect(result.issues.map((i) => i.type)).toEqual(["copy_paste"]);
+    expect(result.issues[0].message).toContain("November 2026");
+  });
+});
+
+describe("checkWithAi", () => {
+  const comment = "Ravi is a great team player and always helps everyone. Good month overall.";
+  const scores = { outputQuality: 4, attendance: 3, teamwork: 2 };
+
+  it("turns a quoted contradiction into a mismatch and keeps verified wording issues", () => {
+    const answer: AiAnswer = {
+      dimensions: [
+        { dimension: "teamwork", stance: "contradicts", quote: "a great team player" },
+        { dimension: "outputQuality", stance: "not_mentioned", quote: "" },
+        { dimension: "attendance", stance: "not_mentioned", quote: "" },
+      ],
+      issues: [{ type: "vague", quote: "Good month overall", suggestion: "Say what went well." }],
+    };
+    const result = checkWithAi(answer, scores, comment, history);
+    expect(result.dimensions.find((d) => d.dimension === "teamwork")?.stance).toBe("contradicts");
+    const types = result.issues.map((i) => i.type);
+    expect(types).toContain("mismatch");
+    expect(types).toContain("vague");
+    // Teamwork is already a mismatch and attendance only moved by 1, so nothing is "unexplained".
+    expect(types).not.toContain("unexplained_score");
+  });
+
+  it("flags a big score drop the comment never mentions", () => {
+    const answer: AiAnswer = {
+      dimensions: [
+        { dimension: "outputQuality", stance: "supports", quote: "great team player" },
+        { dimension: "teamwork", stance: "supports", quote: "always helps everyone" },
+      ],
+      issues: [],
+    };
+    const result = checkWithAi(
+      answer,
+      { outputQuality: 4, attendance: 2, teamwork: 4 },
+      comment,
+      history,
+    );
+    const unexplained = result.issues.filter((i) => i.type === "unexplained_score");
+    expect(unexplained).toHaveLength(1);
+    expect(unexplained[0].message).toBe(
+      "Attendance is 2 (-2 from last month) but the comment doesn't say why.",
+    );
+  });
+
+  it("drops claims whose quote isn't in the comment", () => {
+    const answer: AiAnswer = {
+      dimensions: [{ dimension: "teamwork", stance: "contradicts", quote: "argues with dispatch" }],
+      issues: [{ type: "personality", quote: "lazy", suggestion: "" }],
+    };
+    const result = checkWithAi(answer, scores, comment, history);
+    expect(result.issues.find((i) => i.type === "mismatch")).toBeUndefined();
+    expect(result.issues.find((i) => i.type === "personality")).toBeUndefined();
+    expect(result.dimensions.find((d) => d.dimension === "teamwork")?.stance).toBe("not_mentioned");
+  });
+
+  it("returns no issues for a specific comment that fits the scores", () => {
+    const good =
+      "Picking accuracy was high with no errors at audit. Two late starts in week two, otherwise on time. Trained the new joiner on the cold-room SOP and shared handover notes every shift.";
+    const answer: AiAnswer = {
+      dimensions: [
+        { dimension: "outputQuality", stance: "supports", quote: "no errors at audit" },
+        { dimension: "attendance", stance: "supports", quote: "Two late starts in week two" },
+        { dimension: "teamwork", stance: "supports", quote: "Trained the new joiner" },
+      ],
+      issues: [],
+    };
+    const result = checkWithAi(
+      answer,
+      { outputQuality: 4, attendance: 3, teamwork: 4 },
+      good,
+      history,
+    );
+    expect(result.issues).toEqual([]);
+  });
+});

@@ -1,0 +1,250 @@
+import { DIMENSIONS, type DimensionKey, type Scores } from "./domain";
+import { formatMonth, type MonthKey } from "./month";
+
+export type Stance = "supports" | "contradicts" | "not_mentioned";
+
+export type IssueType =
+  "mismatch" | "unexplained_score" | "vague" | "personality" | "copy_paste" | "too_short";
+
+export type Issue = {
+  type: IssueType;
+  dimension: DimensionKey | null;
+  quote: string;
+  message: string;
+};
+
+export type CoachResult = {
+  source: "ai" | "rules";
+  dimensions: { dimension: DimensionKey; stance: Stance; quote: string }[];
+  issues: Issue[];
+};
+
+export type PastReview = { month: MonthKey; scores: Scores; comment: string };
+
+// What the AI is asked to return. Everything in it is checked against the comment before use.
+export type AiAnswer = {
+  dimensions: { dimension: DimensionKey; stance: Stance; quote: string }[];
+  issues: { type: "vague" | "personality"; quote: string; suggestion: string }[];
+};
+
+const MIN_WORDS = 15;
+const COPY_THRESHOLD = 0.7;
+const MAX_AI_ISSUES = 3;
+
+const label = (key: DimensionKey) => DIMENSIONS.find((d) => d.key === key)!.label;
+
+export function normalize(text: string) {
+  return text.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
+}
+
+export function quoteIsIn(comment: string, quote: string) {
+  const q = normalize(quote);
+  return q.length >= 3 && normalize(comment).includes(q);
+}
+
+export function wordCount(text: string) {
+  return text.trim().split(/\s+/).filter(Boolean).length;
+}
+
+export function scoreChange(scores: Scores, previous: Scores | undefined, key: DimensionKey) {
+  return previous ? scores[key] - previous[key] : null;
+}
+
+// Very low, very high, or a big jump: the employee deserves a reason.
+export function needsExplanation(scores: Scores, previous?: Scores): DimensionKey[] {
+  return DIMENSIONS.map((d) => d.key).filter((key) => {
+    const change = scoreChange(scores, previous, key);
+    return scores[key] <= 2 || scores[key] === 5 || (change !== null && Math.abs(change) >= 2);
+  });
+}
+
+// Dice coefficient on word pairs. Good enough to spot a pasted comment with a name swapped.
+export function similarity(a: string, b: string) {
+  const pairs = (text: string) => {
+    const words = normalize(text)
+      .replace(/[^\w\s']/g, "")
+      .split(" ")
+      .filter(Boolean);
+    const set = new Map<string, number>();
+    for (let i = 0; i < words.length - 1; i++) {
+      const key = `${words[i]} ${words[i + 1]}`;
+      set.set(key, (set.get(key) ?? 0) + 1);
+    }
+    return set;
+  };
+  const pa = pairs(a);
+  const pb = pairs(b);
+  let total = 0;
+  let shared = 0;
+  for (const count of pa.values()) total += count;
+  for (const count of pb.values()) total += count;
+  for (const [key, count] of pa) shared += Math.min(count, pb.get(key) ?? 0);
+  return total === 0 ? 0 : (2 * shared) / total;
+}
+
+const KEYWORDS: Record<DimensionKey, string[]> = {
+  outputQuality: [
+    "quality",
+    "accura",
+    "error",
+    "mistake",
+    "log",
+    "record",
+    "picking",
+    "label",
+    "output",
+    "check",
+    "paperwork",
+    "careful",
+    "audit",
+    "damage",
+    "work",
+    "deliver",
+    "fault",
+    "repair",
+  ],
+  attendance: [
+    "attendance",
+    "late",
+    "on time",
+    "punctual",
+    "absen",
+    "leave",
+    "present",
+    "missed",
+    "shift",
+    "sick",
+    "holiday",
+    "day off",
+  ],
+  teamwork: [
+    "team",
+    "help",
+    "colleague",
+    "handover",
+    "communicat",
+    "train",
+    "collaborat",
+    "support",
+    "conflict",
+    "together",
+    "share",
+    "cooperat",
+    "friction",
+  ],
+};
+
+export function mentions(comment: string, key: DimensionKey) {
+  const text = normalize(comment);
+  return KEYWORDS[key].some((word) => text.includes(word));
+}
+
+function unexplainedIssue(key: DimensionKey, scores: Scores, previous?: Scores): Issue {
+  const change = scoreChange(scores, previous, key);
+  const changeText =
+    change !== null && change !== 0 ? ` (${change > 0 ? "+" : ""}${change} from last month)` : "";
+  return {
+    type: "unexplained_score",
+    dimension: key,
+    quote: "",
+    message: `${label(key)} is ${scores[key]}${changeText} but the comment doesn't say why.`,
+  };
+}
+
+// Checks that never need AI.
+function basicIssues(comment: string, history: PastReview[]): Issue[] {
+  const issues: Issue[] = [];
+
+  const words = wordCount(comment);
+  if (words < MIN_WORDS) {
+    issues.push({
+      type: "too_short",
+      dimension: null,
+      quote: "",
+      message: `Only ${words} words. Add a concrete example behind each score.`,
+    });
+  }
+
+  const copied = history
+    .map((r) => ({ month: r.month, score: similarity(comment, r.comment) }))
+    .sort((a, b) => b.score - a.score)[0];
+  if (copied && copied.score >= COPY_THRESHOLD) {
+    issues.push({
+      type: "copy_paste",
+      dimension: null,
+      quote: "",
+      message: `This is ${Math.round(copied.score * 100)}% the same as the ${formatMonth(copied.month)} comment. Is it really the same month?`,
+    });
+  }
+
+  return issues;
+}
+
+export function checkWithRules(
+  scores: Scores,
+  comment: string,
+  history: PastReview[],
+): CoachResult {
+  const previous = history[0]?.scores;
+  const unexplained = needsExplanation(scores, previous)
+    .filter((key) => !mentions(comment, key))
+    .map((key) => unexplainedIssue(key, scores, previous));
+
+  return {
+    source: "rules",
+    dimensions: [],
+    issues: [...unexplained, ...basicIssues(comment, history)],
+  };
+}
+
+export function checkWithAi(
+  answer: AiAnswer,
+  scores: Scores,
+  comment: string,
+  history: PastReview[],
+): CoachResult {
+  const previous = history[0]?.scores;
+
+  const dimensions = DIMENSIONS.map(({ key }) => {
+    const found = answer.dimensions.find((d) => d.dimension === key);
+    if (!found) return { dimension: key, stance: "not_mentioned" as Stance, quote: "" };
+    const quoteOk = quoteIsIn(comment, found.quote);
+    // A contradiction or support claim has to point at real words in the comment.
+    if (found.stance !== "not_mentioned" && !quoteOk) {
+      return { dimension: key, stance: "not_mentioned" as Stance, quote: "" };
+    }
+    return { dimension: key, stance: found.stance, quote: quoteOk ? found.quote : "" };
+  });
+
+  const mismatches: Issue[] = dimensions
+    .filter((d) => d.stance === "contradicts")
+    .map((d) => ({
+      type: "mismatch",
+      dimension: d.dimension,
+      quote: d.quote,
+      message: `"${d.quote}" doesn't fit a ${label(d.dimension)} score of ${scores[d.dimension]}. Change the score or explain the gap.`,
+    }));
+
+  const unexplained = needsExplanation(scores, previous)
+    .filter((key) => dimensions.find((d) => d.dimension === key)?.stance === "not_mentioned")
+    .map((key) => unexplainedIssue(key, scores, previous));
+
+  const wording: Issue[] = answer.issues
+    .filter((i) => quoteIsIn(comment, i.quote))
+    .slice(0, MAX_AI_ISSUES)
+    .map((i) => ({
+      type: i.type,
+      dimension: null,
+      quote: i.quote,
+      message:
+        i.type === "vague"
+          ? `"${i.quote}" is vague. ${i.suggestion}`.trim()
+          : `"${i.quote}" describes the person, not what they did. ${i.suggestion}`.trim(),
+    }));
+
+  return {
+    source: "ai",
+    dimensions,
+    issues: [...mismatches, ...unexplained, ...wording, ...basicIssues(comment, history)],
+  };
+}

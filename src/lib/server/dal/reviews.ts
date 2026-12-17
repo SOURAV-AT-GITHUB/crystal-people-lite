@@ -1,7 +1,7 @@
 import "server-only";
 import type { Review, Viewer } from "@/lib/domain";
 import { currentMonthKey, monthKeyToDate, type MonthKey } from "@/lib/month";
-import { reviewInputSchema } from "@/lib/review-input";
+import { coachRecordSchema, reviewInputSchema } from "@/lib/review-input";
 import { getSupabase } from "../supabase";
 import { assertCanViewEmployee, assertManagesEmployee } from "./employees";
 import { DataAccessError, databaseError, forbidden } from "./errors";
@@ -73,14 +73,16 @@ export async function listTeamReviewsForMonth(viewer: Viewer, month: MonthKey): 
 /**
  * Create or update a review. One review per employee per month: submitting again for the same
  * month updates the existing one. Only the employee's own manager can write it, and not for a
- * future month.
+ * future month. Saving clears cached Growth Steps, since the comment may have changed.
  */
-export async function saveReview(viewer: Viewer, input: unknown): Promise<Review> {
+export async function saveReview(viewer: Viewer, input: unknown, coach?: unknown): Promise<Review> {
   const parsed = reviewInputSchema.safeParse(input);
   if (!parsed.success) {
     throw new DataAccessError("invalid", parsed.error.issues[0]?.message ?? "Invalid review.");
   }
   const review = parsed.data;
+  const coachRecord =
+    coach === undefined ? null : (coachRecordSchema.safeParse(coach).data ?? null);
 
   await assertManagesEmployee(viewer, review.employeeId);
   if (review.month > currentMonthKey()) {
@@ -98,6 +100,10 @@ export async function saveReview(viewer: Viewer, input: unknown): Promise<Review
         attendance: review.scores.attendance,
         teamwork: review.scores.teamwork,
         comment: review.comment,
+        ai_check: coachRecord?.check ?? null,
+        ai_check_status: coachRecord?.status ?? null,
+        ai_flags_initial: coachRecord?.flagsInitial ?? null,
+        ai_growth_steps: null,
       },
       { onConflict: "employee_id,review_month" },
     )

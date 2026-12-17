@@ -34,3 +34,44 @@ export const reviewInputSchema = z.object({
 });
 
 export type ReviewInput = z.infer<typeof reviewInputSchema>;
+
+const dimensionKey = z.enum(["outputQuality", "attendance", "teamwork"]);
+
+// What the Review Coach showed the manager and what they did about it. Saved with the review.
+export const coachRecordSchema = z.object({
+  status: z.enum(["passed", "edited_after_flags", "overridden", "unavailable"]),
+  flagsInitial: z.number().int().min(0).max(50),
+  check: z
+    .object({
+      source: z.enum(["ai", "rules"]),
+      dimensions: z
+        .array(
+          z.object({
+            dimension: dimensionKey,
+            stance: z.enum(["supports", "contradicts", "not_mentioned"]),
+            quote: z.string().max(500),
+          }),
+        )
+        .max(3),
+      issues: z
+        .array(
+          z.object({
+            type: z.enum([
+              "mismatch",
+              "unexplained_score",
+              "vague",
+              "personality",
+              "copy_paste",
+              "too_short",
+            ]),
+            dimension: dimensionKey.nullable(),
+            quote: z.string().max(500),
+            message: z.string().max(800),
+          }),
+        )
+        .max(20),
+    })
+    .nullable(),
+});
+
+export type CoachRecord = z.infer<typeof coachRecordSchema>;

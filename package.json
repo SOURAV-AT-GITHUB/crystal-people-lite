@@ -13,7 +13,8 @@
     "check": "npm run lint && npm run typecheck && npm run format:check && npm test",
     "db:check": "tsx --env-file=.env.local scripts/db-check.ts",
     "seed": "tsx --env-file=.env.local scripts/seed.ts",
-    "test": "node scripts/test.mjs run"
+    "test": "node scripts/test.mjs run",
+    "dal:smoke": "tsx --conditions=react-server --env-file=.env.local scripts/dal-smoke.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",

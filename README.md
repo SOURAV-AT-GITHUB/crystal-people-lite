@@ -18,7 +18,7 @@ A small internal tool for monthly performance check-ins for a team of 20.
 
 ## Getting started
 
-Requirements: Node.js 20.9 or newer, npm.
+Requirements: Node.js 22 or newer, npm.
 
 ```bash
 npm install

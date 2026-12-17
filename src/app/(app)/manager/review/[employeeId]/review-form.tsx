@@ -1,9 +1,11 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { DIMENSIONS, type DimensionKey, type Scores } from "@/lib/domain";
+import { startTransition, useActionState, useRef, useState, useTransition } from "react";
+import type { CoachResult } from "@/lib/coach";
+import { DIMENSIONS, type AiCheckStatus, type DimensionKey, type Scores } from "@/lib/domain";
 import { COMMENT_MAX_LENGTH, COMMENT_MIN_LENGTH } from "@/lib/review-input";
-import { saveReviewAction, type SaveState } from "./actions";
+import { checkReviewAction, saveReviewAction, type SaveState } from "./actions";
+import { CoachPanel } from "./coach-panel";
 
 const SCORE_LABELS = ["Poor", "Below expectations", "Meets expectations", "Strong", "Excellent"];
 
@@ -20,16 +22,79 @@ type Props = {
   initialComment?: string;
 };
 
+function statusFor(result: CoachResult, firstFlags: number): AiCheckStatus {
+  if (result.source === "rules") return "unavailable";
+  if (firstFlags === 0) return "passed";
+  return result.issues.length === 0 ? "edited_after_flags" : "overridden";
+}
+
 export function ReviewForm({ employeeId, month, initialScores, initialComment = "" }: Props) {
-  const [state, action, pending] = useActionState<SaveState, FormData>(saveReviewAction, {});
+  const [state, save, saving] = useActionState<SaveState, FormData>(saveReviewAction, {});
+  const [checking, startChecking] = useTransition();
   const [scores, setScores] = useState<Partial<Scores>>(initialScores ?? {});
   const [comment, setComment] = useState(initialComment);
+  const [check, setCheck] = useState<{ draft: string; result: CoachResult } | null>(null);
+  const [firstFlags, setFirstFlags] = useState<number | null>(null);
+  const [checkError, setCheckError] = useState<SaveState>({});
+  const formRef = useRef<HTMLFormElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
 
-  const length = comment.trim().length;
-  const isEdit = Boolean(initialScores);
+  const draft = JSON.stringify([scores, comment.trim()]);
+  const checkedThisDraft = check?.draft === draft;
+  const busy = saving || checking;
+  const fieldErrors = { ...state.fieldErrors, ...checkError.fieldErrors };
+  const error = checkError.error ?? state.error;
+
+  function submit(formData: FormData, result: CoachResult, first: number) {
+    formData.set(
+      "coach",
+      JSON.stringify({ status: statusFor(result, first), flagsInitial: first, check: result }),
+    );
+    startTransition(() => save(formData));
+  }
+
+  function runCheck(thenSubmit: boolean) {
+    if (!formRef.current) return;
+    const formData = new FormData(formRef.current);
+    const draftAtCheck = draft;
+
+    startChecking(async () => {
+      const res = await checkReviewAction(formData);
+      if (!res.ok) {
+        setCheckError({ error: res.error, fieldErrors: res.fieldErrors });
+        return;
+      }
+      setCheckError({});
+      const flags = res.result.issues.length;
+      const first = firstFlags ?? flags;
+      setFirstFlags(first);
+      setCheck({ draft: draftAtCheck, result: res.result });
+      if (thenSubmit && flags === 0) submit(formData, res.result, first);
+    });
+  }
+
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (checkedThisDraft && check && firstFlags !== null) {
+      submit(new FormData(e.currentTarget), check.result, firstFlags);
+    } else {
+      runCheck(true);
+    }
+  }
+
+  function showQuote(quote: string) {
+    const box = textRef.current;
+    if (!box || !quote) return;
+    const start = comment.toLowerCase().indexOf(quote.toLowerCase());
+    if (start < 0) return;
+    box.focus();
+    box.setSelectionRange(start, start + quote.length);
+  }
+
+  const hasOpenIssues = checkedThisDraft && (check?.result.issues.length ?? 0) > 0;
 
   return (
-    <form action={action} className="space-y-6">
+    <form ref={formRef} onSubmit={handleSubmit} className="space-y-6">
       <input type="hidden" name="employeeId" value={employeeId} />
       <input type="hidden" name="month" value={month} />
 
@@ -65,9 +130,7 @@ export function ReviewForm({ employeeId, month, initialScores, initialComment = 
               );
             })}
           </div>
-          {state.fieldErrors?.[d.key] && (
-            <p className="mt-1 text-sm text-rose-600">{state.fieldErrors[d.key]}</p>
-          )}
+          {fieldErrors[d.key] && <p className="mt-1 text-sm text-rose-600">{fieldErrors[d.key]}</p>}
         </fieldset>
       ))}
 
@@ -79,36 +142,70 @@ export function ReviewForm({ employeeId, month, initialScores, initialComment = 
           What went well, what didn&apos;t, and what you&apos;d like to see next month. Be specific.
         </p>
         <textarea
+          ref={textRef}
           id="comment"
           name="comment"
           rows={6}
           value={comment}
           onChange={(e) => setComment(e.target.value)}
           maxLength={COMMENT_MAX_LENGTH}
-          className="mt-2 block w-full rounded-lg border border-slate-300 px-3 py-2 shadow-sm focus:border-sky-500 focus:ring-2 focus:ring-sky-200 focus:outline-none"
+          className="mt-2 block w-full rounded-lg border border-slate-300 px-3 py-2 shadow-sm selection:bg-amber-200 focus:border-sky-500 focus:ring-2 focus:ring-sky-200 focus:outline-none"
           placeholder="e.g. Temperature logs were complete every shift. Two late starts in the second week…"
         />
         <div className="mt-1 flex justify-between text-xs">
-          <span className="text-rose-600">{state.fieldErrors?.comment}</span>
-          <span className={length < COMMENT_MIN_LENGTH ? "text-slate-400" : "text-slate-500"}>
-            {length} / {COMMENT_MAX_LENGTH}
+          <span className="text-rose-600">{fieldErrors.comment}</span>
+          <span
+            className={
+              comment.trim().length < COMMENT_MIN_LENGTH ? "text-slate-400" : "text-slate-500"
+            }
+          >
+            {comment.trim().length} / {COMMENT_MAX_LENGTH}
           </span>
         </div>
       </div>
 
-      {state.error && (
+      {check && (
+        <CoachPanel result={check.result} stale={!checkedThisDraft} onQuoteClick={showQuote} />
+      )}
+
+      {error && (
         <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
-          {state.error}
+          {error}
         </p>
       )}
 
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded-lg bg-sky-700 px-5 py-2.5 font-medium text-white shadow-sm transition hover:bg-sky-800 disabled:opacity-60"
-      >
-        {pending ? "Saving…" : isEdit ? "Update review" : "Submit review"}
-      </button>
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="submit"
+          disabled={busy}
+          className={`rounded-lg px-5 py-2.5 font-medium text-white shadow-sm transition disabled:opacity-60 ${
+            hasOpenIssues ? "bg-amber-600 hover:bg-amber-700" : "bg-sky-700 hover:bg-sky-800"
+          }`}
+        >
+          {checking
+            ? "Checking…"
+            : saving
+              ? "Saving…"
+              : hasOpenIssues
+                ? "Submit anyway"
+                : initialScores
+                  ? "Update review"
+                  : "Submit review"}
+        </button>
+        {!checkedThisDraft && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => runCheck(false)}
+            className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm transition hover:bg-slate-50 disabled:opacity-60"
+          >
+            Check review
+          </button>
+        )}
+        <p className="text-xs text-slate-500">
+          Submitting runs a quick check first. You always have the final say.
+        </p>
+      </div>
     </form>
   );
 }

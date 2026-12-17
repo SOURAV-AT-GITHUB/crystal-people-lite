@@ -11,7 +11,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "npm run lint && npm run typecheck && npm run format:check",
-    "db:check": "tsx --env-file=.env.local scripts/db-check.ts"
+    "db:check": "tsx --env-file=.env.local scripts/db-check.ts",
+    "seed": "tsx --env-file=.env.local scripts/seed.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",

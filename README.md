@@ -84,3 +84,11 @@ The app only uses made-up demo employees. Free AI tiers may use prompts to impro
 The schema lives in [`supabase/migrations`](supabase/migrations). To apply it, open the Supabase dashboard → **SQL Editor**, paste the migration file and run it. Alternatively, use the Supabase CLI: `supabase link` then `supabase db push`.
 
 Row Level Security is on and has no policies, so only the server (using the secret key) can read or write data.
+
+After applying the schema:
+
+```bash
+npm run db:check            # confirms the server can reach both tables and the public key is blocked
+npm run seed                # 1 manager, 20 employees, ~6 months of made-up reviews (safe to re-run)
+npm run seed -- --reset     # wipe the demo reviews and seed them again
+```

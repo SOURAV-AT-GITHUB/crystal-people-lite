@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Change, ScoreBadge } from "@/components/score";
 import { averageScore, DIMENSIONS, type Review } from "@/lib/domain";
@@ -9,6 +10,8 @@ import { listReviewsForEmployee, listStoredGrowthSteps } from "@/lib/server/dal/
 import { summarize } from "@/lib/stats";
 import { GrowthSteps } from "./growth-steps";
 import { ScoreChart } from "./score-chart";
+
+export const metadata: Metadata = { title: "My reviews" };
 
 export default function EmployeePage() {
   return (

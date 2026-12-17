@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Change, ScoreBadge, ScoreRow } from "@/components/score";
@@ -7,6 +8,8 @@ import { requireViewer } from "@/lib/server/auth";
 import { listTeam } from "@/lib/server/dal/employees";
 import { listTeamReviewsBetween } from "@/lib/server/dal/reviews";
 import { needsAttention } from "@/lib/stats";
+
+export const metadata: Metadata = { title: "Team check-ins" };
 
 export default function ManagerPage({ searchParams }: PageProps<"/manager">) {
   return (

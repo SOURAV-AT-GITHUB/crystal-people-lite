@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { DEMO_PASSWORD } from "@/lib/server/auth";
 import { LoginForm } from "./login-form";
 
-export const metadata: Metadata = { title: "Sign in · Crystal People" };
+export const metadata: Metadata = { title: "Sign in" };
 
 export default function LoginPage() {
   return (

@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Crystal People Lite",
+  title: { default: "Crystal People", template: "%s · Crystal People" },
   description: "Monthly performance check-ins for managers and employees.",
 };
 

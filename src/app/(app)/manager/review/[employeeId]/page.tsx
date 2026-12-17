@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -9,6 +10,8 @@ import { DataAccessError } from "@/lib/server/dal/errors";
 import { getReview, listRecentReviews } from "@/lib/server/dal/reviews";
 import { findAsks } from "@/lib/stats";
 import { ReviewForm } from "./review-form";
+
+export const metadata: Metadata = { title: "Write review" };
 
 export default function ReviewPage(props: PageProps<"/manager/review/[employeeId]">) {
   return (

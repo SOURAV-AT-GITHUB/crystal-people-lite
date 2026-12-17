@@ -1,10 +1,16 @@
 import { Suspense } from "react";
+import { Change, ScoreBadge } from "@/components/score";
+import { averageScore, DIMENSIONS, type Review } from "@/lib/domain";
+import { formatMonth } from "@/lib/month";
 import { requireViewer } from "@/lib/server/auth";
+import { getEmployee } from "@/lib/server/dal/employees";
 import { listReviewsForEmployee } from "@/lib/server/dal/reviews";
+import { summarize } from "@/lib/stats";
+import { ScoreChart } from "./score-chart";
 
 export default function EmployeePage() {
   return (
-    <Suspense fallback={<p className="text-slate-500">Loading your reviews…</p>}>
+    <Suspense fallback={<PageSkeleton />}>
       <MyReviews />
     </Suspense>
   );
@@ -12,12 +18,145 @@ export default function EmployeePage() {
 
 async function MyReviews() {
   const viewer = await requireViewer("employee");
-  const reviews = await listReviewsForEmployee(viewer, viewer.employeeId);
+  const [me, reviews] = await Promise.all([
+    getEmployee(viewer, viewer.employeeId),
+    listReviewsForEmployee(viewer, viewer.employeeId),
+  ]);
+  const summary = summarize(reviews);
+  const firstName = me.name.split(" ")[0];
+
+  if (!summary) {
+    return (
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Hi {firstName}</h1>
+        <p className="mt-2 text-slate-500">No reviews yet. Your first one will show up here.</p>
+      </div>
+    );
+  }
+
+  const chartData = [...reviews].reverse().map((r) => ({
+    month: formatMonth(r.month, "short"),
+    ...r.scores,
+  }));
 
   return (
-    <div>
-      <h1 className="text-2xl font-semibold tracking-tight">My reviews</h1>
-      <p className="mt-1 text-slate-500">{reviews.length} monthly reviews</p>
+    <div className="space-y-8">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Hi {firstName}</h1>
+        <p className="mt-1 text-slate-500">
+          Your monthly check-ins, latest first. Scores go from 1 (poor) to 5 (excellent).
+        </p>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <p className="text-sm text-slate-500">Latest average</p>
+          <div className="mt-1 flex items-baseline gap-3">
+            <p className="text-2xl font-semibold tabular-nums">
+              {summary.latestAverage.toFixed(1)}
+            </p>
+            <span className="text-sm">
+              <Change value={summary.change} />
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-slate-500">{formatMonth(reviews[0].month)}</p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <p className="text-sm text-slate-500">Strongest area</p>
+          <p className="mt-1 text-lg font-semibold">{summary.strongest.label}</p>
+          <p className="text-xs text-slate-500">
+            Avg {summary.strongest.average} over the last {summary.months} months
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <p className="text-sm text-slate-500">Area to work on</p>
+          <p className="mt-1 text-lg font-semibold">{summary.weakest.label}</p>
+          <p className="text-xs text-slate-500">
+            Avg {summary.weakest.average} over the last {summary.months} months
+          </p>
+        </div>
+      </div>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-semibold">Score trend</h2>
+          <p className="text-sm text-slate-500">
+            {summary.areas
+              .filter((a) => a.change !== 0)
+              .map((a) => `${a.label} ${a.change > 0 ? "up" : "down"} ${Math.abs(a.change)}`)
+              .join(" · ") || "Steady over the last few months"}
+          </p>
+        </div>
+        <div className="mt-4">
+          <ScoreChart data={chartData} />
+        </div>
+      </section>
+
+      <section>
+        <h2 className="font-semibold">Timeline</h2>
+        <ol className="relative mt-4 space-y-6 border-l border-slate-200 pl-6">
+          {reviews.map((review, i) => (
+            <TimelineItem key={review.id} review={review} previous={reviews[i + 1]} />
+          ))}
+        </ol>
+      </section>
+    </div>
+  );
+}
+
+function TimelineItem({ review, previous }: { review: Review; previous?: Review }) {
+  const avg = averageScore(review.scores);
+  const change = previous ? avg - averageScore(previous.scores) : null;
+
+  return (
+    <li className="relative">
+      <span className="absolute top-1.5 -left-[31px] h-3 w-3 rounded-full border-2 border-white bg-sky-600 ring-1 ring-sky-200" />
+      <article className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-semibold">{formatMonth(review.month)}</h3>
+            <p className="text-xs text-slate-500">
+              Reviewed{" "}
+              {new Date(review.createdAt).toLocaleDateString("en-IN", {
+                day: "numeric",
+                month: "short",
+                timeZone: "Asia/Kolkata",
+              })}
+            </p>
+          </div>
+          <div className="flex items-center gap-3 text-sm">
+            <Change value={change} />
+            <ScoreBadge score={avg} label="Average" />
+          </div>
+        </div>
+
+        <dl className="mt-4 grid grid-cols-3 gap-2">
+          {DIMENSIONS.map((d) => (
+            <div key={d.key} className="rounded-lg bg-slate-50 px-3 py-2">
+              <dt className="text-xs text-slate-500">{d.label}</dt>
+              <dd className="text-lg font-semibold tabular-nums">{review.scores[d.key]}</dd>
+            </div>
+          ))}
+        </dl>
+
+        <blockquote className="mt-4 border-l-2 border-sky-200 pl-3 text-slate-700">
+          {review.comment}
+        </blockquote>
+      </article>
+    </li>
+  );
+}
+
+function PageSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="h-10 w-48 animate-pulse rounded bg-slate-100" />
+      <div className="grid gap-4 sm:grid-cols-3">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="h-24 animate-pulse rounded-xl bg-slate-100" />
+        ))}
+      </div>
+      <div className="h-72 animate-pulse rounded-xl bg-slate-100" />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import "server-only";
 import type { Review, Viewer } from "@/lib/domain";
 import { currentMonthKey, monthKeyToDate, type MonthKey } from "@/lib/month";
 import { coachRecordSchema, reviewInputSchema } from "@/lib/review-input";
+import type { Json } from "../database.types";
 import { getSupabase } from "../supabase";
 import { assertCanViewEmployee, assertManagesEmployee } from "./employees";
 import { DataAccessError, databaseError, forbidden } from "./errors";
@@ -111,4 +112,42 @@ export async function saveReview(viewer: Viewer, input: unknown, coach?: unknown
     .single();
   if (error) throw databaseError("saveReview", error);
   return toReview(data);
+}
+
+/** Cached Growth Steps for all of an employee's reviews, keyed by review id. */
+export async function listStoredGrowthSteps(
+  viewer: Viewer,
+  employeeId: string,
+): Promise<Record<string, unknown>> {
+  await assertCanViewEmployee(viewer, employeeId);
+  const { data, error } = await getSupabase()
+    .from("reviews")
+    .select("id, ai_growth_steps")
+    .eq("employee_id", employeeId)
+    .not("ai_growth_steps", "is", null);
+  if (error) throw databaseError("listStoredGrowthSteps", error);
+  return Object.fromEntries(data.map((r) => [r.id, r.ai_growth_steps]));
+}
+
+/** One review plus its cached Growth Steps, if the viewer may see it. */
+export async function getReviewForGrowth(viewer: Viewer, reviewId: string) {
+  const { data, error } = await getSupabase()
+    .from("reviews")
+    .select(`${REVIEW_COLUMNS}, ai_growth_steps`)
+    .eq("id", reviewId)
+    .maybeSingle();
+  if (error) throw databaseError("getReviewForGrowth", error);
+  if (!data) throw new DataAccessError("not_found", "Review not found.");
+  await assertCanViewEmployee(viewer, data.employee_id);
+  return { review: toReview(data), stored: data.ai_growth_steps as unknown };
+}
+
+/** Cache Growth Steps on a review. Only the employee the review is about can trigger this. */
+export async function storeGrowthSteps(viewer: Viewer, reviewId: string, steps: Json) {
+  const { error } = await getSupabase()
+    .from("reviews")
+    .update({ ai_growth_steps: steps })
+    .eq("id", reviewId)
+    .eq("employee_id", viewer.employeeId);
+  if (error) throw databaseError("storeGrowthSteps", error);
 }

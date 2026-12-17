@@ -14,7 +14,8 @@
     "db:check": "tsx --env-file=.env.local scripts/db-check.ts",
     "seed": "tsx --env-file=.env.local scripts/seed.ts",
     "test": "node scripts/test.mjs run",
-    "dal:smoke": "tsx --conditions=react-server --env-file=.env.local scripts/dal-smoke.ts"
+    "dal:smoke": "tsx --conditions=react-server --env-file=.env.local scripts/dal-smoke.ts",
+    "ai:check": "tsx --conditions=react-server --env-file=.env.local scripts/ai-check.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",

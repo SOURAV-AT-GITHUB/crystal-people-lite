@@ -7,6 +7,7 @@ import { requireViewer } from "@/lib/server/auth";
 import { getEmployee } from "@/lib/server/dal/employees";
 import { DataAccessError } from "@/lib/server/dal/errors";
 import { getReview, listRecentReviews } from "@/lib/server/dal/reviews";
+import { findAsks } from "@/lib/stats";
 import { ReviewForm } from "./review-form";
 
 export default function ReviewPage(props: PageProps<"/manager/review/[employeeId]">) {
@@ -68,6 +69,22 @@ async function ReviewEditor({ params, searchParams }: PageProps<"/manager/review
         </section>
 
         <aside className="space-y-3">
+          {history[0] && findAsks(history[0].comment).length > 0 && (
+            <section className="rounded-xl border border-sky-200 bg-sky-50/60 p-4">
+              <h2 className="text-sm font-semibold text-sky-900">
+                You asked for this in {formatMonth(history[0].month)}
+              </h2>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">
+                {findAsks(history[0].comment).map((ask) => (
+                  <li key={ask}>{ask}</li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-slate-500">
+                Did it happen? Worth saying in your comment.
+              </p>
+            </section>
+          )}
+
           <h2 className="text-sm font-medium tracking-wide text-slate-500 uppercase">
             Previous reviews
           </h2>

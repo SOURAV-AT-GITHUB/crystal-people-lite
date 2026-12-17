@@ -5,7 +5,8 @@ import { averageScore, DIMENSIONS, type Review } from "@/lib/domain";
 import { addMonths, currentMonthKey, formatMonth, isMonthKey, type MonthKey } from "@/lib/month";
 import { requireViewer } from "@/lib/server/auth";
 import { listTeam } from "@/lib/server/dal/employees";
-import { listTeamReviewsForMonth } from "@/lib/server/dal/reviews";
+import { listTeamReviewsBetween } from "@/lib/server/dal/reviews";
+import { needsAttention } from "@/lib/stats";
 
 export default function ManagerPage({ searchParams }: PageProps<"/manager">) {
   return (
@@ -24,14 +25,23 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/manager">, "searchPa
   const month: MonthKey = isMonthKey(requested) && requested <= thisMonth ? requested : thisMonth;
   const saved = typeof params.saved === "string" ? params.saved : null;
 
-  const [team, reviews, previous] = await Promise.all([
+  const prevMonth = addMonths(month, -1);
+  const [team, recent] = await Promise.all([
     listTeam(viewer),
-    listTeamReviewsForMonth(viewer, month),
-    listTeamReviewsForMonth(viewer, addMonths(month, -1)),
+    listTeamReviewsBetween(viewer, addMonths(month, -2), month),
   ]);
 
+  const reviews = recent.filter((r) => r.month === month);
   const byEmployee = new Map(reviews.map((r) => [r.employeeId, r]));
-  const prevByEmployee = new Map(previous.map((r) => [r.employeeId, r]));
+  const prevByEmployee = new Map(
+    recent.filter((r) => r.month === prevMonth).map((r) => [r.employeeId, r]),
+  );
+  const flagged = team
+    .map((e) => ({
+      employee: e,
+      attention: needsAttention(recent.filter((r) => r.employeeId === e.id)),
+    }))
+    .filter((x) => x.attention !== null);
   const done = team.filter((e) => byEmployee.has(e.id)).length;
   const teamAverage = reviews.length
     ? reviews.reduce((sum, r) => sum + averageScore(r.scores), 0) / reviews.length
@@ -65,6 +75,35 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/manager">, "searchPa
         <Stat label="Still to review" value={String(team.length - done)} />
         <Stat label="Team average" value={teamAverage === null ? "—" : teamAverage.toFixed(1)} />
       </div>
+
+      {flagged.length > 0 && (
+        <section className="rounded-xl border border-amber-200 bg-amber-50/50 p-4">
+          <h2 className="font-medium">Needs attention</h2>
+          <p className="text-sm text-slate-500">
+            Based on each person&apos;s latest review: any score of 2 or less, or a clear drop.
+          </p>
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {flagged.map(({ employee, attention }) => (
+              <li key={employee.id}>
+                <Link
+                  href={`/manager/review/${employee.id}?month=${month}`}
+                  className="block rounded-lg bg-white px-3 py-2 ring-1 ring-amber-200 transition hover:ring-amber-400"
+                >
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="font-medium">{employee.name}</span>
+                    <span className="text-xs text-slate-500">
+                      {formatMonth(attention!.latest.month, "short")}
+                    </span>
+                  </span>
+                  <span className="block text-sm text-amber-800">
+                    {attention!.reasons.join(" · ")}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <table className="w-full text-sm">

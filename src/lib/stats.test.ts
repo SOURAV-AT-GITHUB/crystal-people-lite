@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Review } from "./domain";
-import { summarize } from "./stats";
+import { findAsks, needsAttention, summarize } from "./stats";
 
 function review(month: string, outputQuality: number, attendance: number, teamwork: number) {
   return {
@@ -48,5 +48,38 @@ describe("summarize", () => {
     const s = summarize(history.slice(0, 1))!;
     expect(s.change).toBeNull();
     expect(s.areas.every((a) => a.change === 0)).toBe(true);
+  });
+});
+
+describe("needsAttention", () => {
+  it("flags low scores, big drops and a falling average", () => {
+    const flagged = needsAttention([review("2026-10", 3, 2, 3), review("2026-09", 4, 3, 4)]);
+    expect(flagged?.reasons).toEqual(["Attendance at 2", "Average down 1"]);
+  });
+
+  it("flags a 2-point drop even when the score is still okay", () => {
+    expect(
+      needsAttention([review("2026-10", 3, 4, 4), review("2026-09", 5, 4, 4)])?.reasons,
+    ).toEqual(["Output Quality down 2"]);
+  });
+
+  it("leaves steady people alone", () => {
+    expect(needsAttention([review("2026-10", 4, 4, 4), review("2026-09", 4, 5, 4)])).toBeNull();
+    expect(needsAttention([])).toBeNull();
+  });
+});
+
+describe("findAsks", () => {
+  it("pulls out explicit requests", () => {
+    const comment =
+      "Accurate work and reliable attendance. For next month: help train the new joiner on the cold-room SOP. Good effort overall.";
+    expect(findAsks(comment)).toEqual(["Help train the new joiner on the cold-room SOP."]);
+  });
+
+  it("finds 'needs to' phrasing and ignores plain praise", () => {
+    expect(findAsks("He needs to raise issues with the supervisor. Great month!")).toEqual([
+      "He needs to raise issues with the supervisor.",
+    ]);
+    expect(findAsks("Good work.")).toEqual([]);
   });
 });

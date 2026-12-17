@@ -71,6 +71,24 @@ export async function listTeamReviewsForMonth(viewer: Viewer, month: MonthKey): 
   return data.map(toReview);
 }
 
+/** The team's reviews between two months (inclusive), newest first. */
+export async function listTeamReviewsBetween(
+  viewer: Viewer,
+  from: MonthKey,
+  to: MonthKey,
+): Promise<Review[]> {
+  if (viewer.role !== "manager") throw forbidden("Only managers have a team view.");
+  const { data, error } = await getSupabase()
+    .from("reviews")
+    .select(`${REVIEW_COLUMNS}, employees!reviews_employee_id_fkey!inner(manager_id)`)
+    .eq("employees.manager_id", viewer.employeeId)
+    .gte("review_month", monthKeyToDate(from))
+    .lte("review_month", monthKeyToDate(to))
+    .order("review_month", { ascending: false });
+  if (error) throw databaseError("listTeamReviewsBetween", error);
+  return data.map(toReview);
+}
+
 /**
  * Create or update a review. One review per employee per month: submitting again for the same
  * month updates the existing one. Only the employee's own manager can write it, and not for a

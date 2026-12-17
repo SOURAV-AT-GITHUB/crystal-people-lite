@@ -28,3 +28,35 @@ export function summarize(reviews: Review[], window = 3) {
     months: recent.length,
   };
 }
+
+export type Attention = { reasons: string[]; latest: Review };
+
+// Plain rules for the manager's "needs attention" list. Expects reviews newest first.
+export function needsAttention(reviews: Review[]): Attention | null {
+  const [latest, previous] = reviews;
+  if (!latest) return null;
+
+  const reasons: string[] = [];
+  for (const d of DIMENSIONS) {
+    const score = latest.scores[d.key];
+    const drop = previous ? previous.scores[d.key] - score : 0;
+    if (score <= 2) reasons.push(`${d.label} at ${score}`);
+    else if (drop >= 2) reasons.push(`${d.label} down ${drop}`);
+  }
+  if (previous) {
+    const drop = averageScore(previous.scores) - averageScore(latest.scores);
+    if (drop >= 0.7) reasons.push(`Average down ${round(drop)}`);
+  }
+
+  return reasons.length ? { reasons, latest } : null;
+}
+
+// Sentences where the manager asked for something specific, e.g. "For next month: ...".
+export function findAsks(comment: string): string[] {
+  return comment
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter((s) => /\b(next month|going forward|please|needs? to|i'd like|i want)\b/i.test(s))
+    .map((s) => s.replace(/^for next month:\s*/i, ""))
+    .map((s) => s.charAt(0).toUpperCase() + s.slice(1));
+}

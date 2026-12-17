@@ -6,7 +6,7 @@ A small internal tool for monthly performance check-ins for a team of 20.
 - **Employees** see their score history and manager feedback as a timeline.
 - **AI Review Coach** checks that a review's comment matches its scores, and flags vague or personality-based wording before the review is saved. The manager always keeps the final say.
 
-> Status: early setup. Features land in small PRs (see [Roadmap](#roadmap)).
+> Status: early build. Features land step by step (see [Roadmap](#roadmap)).
 
 ## Tech stack
 
@@ -43,7 +43,7 @@ Open http://localhost:3000.
 
 ## Environment variables
 
-All variables are server-only and documented in [`.env.example`](.env.example). The browser never receives the Supabase service key or any AI key.
+All variables are documented in [`.env.example`](.env.example). Only `NEXT_PUBLIC_*` values can reach the browser; the Supabase secret key and all AI keys stay on the server.
 
 ## Project structure
 
@@ -57,12 +57,12 @@ supabase/
 scripts/        Seed and maintenance scripts
 ```
 
-Folders are added as each PR needs them.
+Folders are added as each step needs them.
 
 ## Roadmap
 
-1. Project setup ← _this PR_
-2. Database schema
+1. ~~Project setup~~ ✓
+2. Database schema ← _in progress_
 3. Seed data (20 employees, ~6 months of reviews)
 4. Data layer
 5. Hardcoded login with role-based pages
@@ -78,3 +78,9 @@ Folders are added as each PR needs them.
 ## Data note
 
 The app only uses made-up demo employees. Free AI tiers may use prompts to improve their models, so no real personal or HR data should be entered.
+
+## Database setup
+
+The schema lives in [`supabase/migrations`](supabase/migrations). To apply it, open the Supabase dashboard → **SQL Editor**, paste the migration file and run it. Alternatively, use the Supabase CLI: `supabase link` then `supabase db push`.
+
+Row Level Security is on and has no policies, so only the server (using the secret key) can read or write data.

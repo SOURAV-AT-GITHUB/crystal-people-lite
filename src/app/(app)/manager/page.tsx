@@ -1,23 +1,209 @@
+import Link from "next/link";
 import { Suspense } from "react";
+import { Change, ScoreBadge, ScoreRow } from "@/components/score";
+import { averageScore, DIMENSIONS, type Review } from "@/lib/domain";
+import { addMonths, currentMonthKey, formatMonth, isMonthKey, type MonthKey } from "@/lib/month";
 import { requireViewer } from "@/lib/server/auth";
 import { listTeam } from "@/lib/server/dal/employees";
+import { listTeamReviewsForMonth } from "@/lib/server/dal/reviews";
 
-export default function ManagerPage() {
+export default function ManagerPage({ searchParams }: PageProps<"/manager">) {
   return (
-    <Suspense fallback={<p className="text-slate-500">Loading team…</p>}>
-      <Team />
+    <Suspense fallback={<DashboardSkeleton />}>
+      <Dashboard searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Team() {
+async function Dashboard({ searchParams }: Pick<PageProps<"/manager">, "searchParams">) {
   const viewer = await requireViewer("manager");
-  const team = await listTeam(viewer);
+  const params = await searchParams;
+
+  const thisMonth = currentMonthKey();
+  const requested = typeof params.month === "string" ? params.month : "";
+  const month: MonthKey = isMonthKey(requested) && requested <= thisMonth ? requested : thisMonth;
+  const saved = typeof params.saved === "string" ? params.saved : null;
+
+  const [team, reviews, previous] = await Promise.all([
+    listTeam(viewer),
+    listTeamReviewsForMonth(viewer, month),
+    listTeamReviewsForMonth(viewer, addMonths(month, -1)),
+  ]);
+
+  const byEmployee = new Map(reviews.map((r) => [r.employeeId, r]));
+  const prevByEmployee = new Map(previous.map((r) => [r.employeeId, r]));
+  const done = team.filter((e) => byEmployee.has(e.id)).length;
+  const teamAverage = reviews.length
+    ? reviews.reduce((sum, r) => sum + averageScore(r.scores), 0) / reviews.length
+    : null;
 
   return (
-    <div>
-      <h1 className="text-2xl font-semibold tracking-tight">Your team</h1>
-      <p className="mt-1 text-slate-500">{team.length} people</p>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Team check-ins</h1>
+          <p className="mt-1 text-slate-500">Score each person 1–5 and leave a comment.</p>
+        </div>
+        <MonthSwitcher month={month} thisMonth={thisMonth} />
+      </div>
+
+      {saved && (
+        <p className="rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800 ring-1 ring-emerald-200">
+          Review for <strong>{saved}</strong> saved.
+        </p>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Stat label="Reviewed" value={`${done} / ${team.length}`}>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
+            <div
+              className="h-full rounded-full bg-sky-600"
+              style={{ width: `${team.length ? (done / team.length) * 100 : 0}%` }}
+            />
+          </div>
+        </Stat>
+        <Stat label="Still to review" value={String(team.length - done)} />
+        <Stat label="Team average" value={teamAverage === null ? "—" : teamAverage.toFixed(1)} />
+      </div>
+
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-left text-xs tracking-wide text-slate-500 uppercase">
+            <tr>
+              <th className="px-4 py-3 font-medium">Employee</th>
+              <th className="hidden px-4 py-3 font-medium md:table-cell">
+                {DIMENSIONS.map((d) => d.label.split(" ")[0]).join(" · ")}
+              </th>
+              <th className="px-4 py-3 font-medium">Avg</th>
+              <th className="hidden px-4 py-3 font-medium sm:table-cell">vs last month</th>
+              <th className="px-4 py-3" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {team.map((employee) => (
+              <TeamRow
+                key={employee.id}
+                id={employee.id}
+                name={employee.name}
+                jobTitle={employee.jobTitle}
+                month={month}
+                review={byEmployee.get(employee.id)}
+                previous={prevByEmployee.get(employee.id)}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function TeamRow({
+  id,
+  name,
+  jobTitle,
+  month,
+  review,
+  previous,
+}: {
+  id: string;
+  name: string;
+  jobTitle: string;
+  month: MonthKey;
+  review?: Review;
+  previous?: Review;
+}) {
+  const avg = review ? averageScore(review.scores) : null;
+  const change = review && previous ? avg! - averageScore(previous.scores) : null;
+  const href = `/manager/review/${id}?month=${month}`;
+
+  return (
+    <tr className="hover:bg-slate-50/60">
+      <td className="px-4 py-3">
+        <p className="font-medium">{name}</p>
+        <p className="text-xs text-slate-500">{jobTitle}</p>
+      </td>
+      <td className="hidden px-4 py-3 md:table-cell">
+        {review ? <ScoreRow scores={review.scores} /> : <span className="text-slate-400">—</span>}
+      </td>
+      <td className="px-4 py-3">
+        {avg === null ? (
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+            Pending
+          </span>
+        ) : (
+          <ScoreBadge score={avg} />
+        )}
+      </td>
+      <td className="hidden px-4 py-3 sm:table-cell">
+        <Change value={change} />
+      </td>
+      <td className="px-4 py-3 text-right">
+        <Link
+          href={href}
+          className={
+            review
+              ? "rounded-lg px-3 py-1.5 text-slate-600 hover:bg-slate-100"
+              : "rounded-lg bg-sky-700 px-3 py-1.5 font-medium text-white hover:bg-sky-800"
+          }
+        >
+          {review ? "Edit" : "Review"}
+        </Link>
+      </td>
+    </tr>
+  );
+}
+
+function MonthSwitcher({ month, thisMonth }: { month: MonthKey; thisMonth: MonthKey }) {
+  const prev = addMonths(month, -1);
+  const next = addMonths(month, 1);
+  const linkClass = "rounded-lg px-3 py-1.5 text-slate-600 hover:bg-slate-100";
+
+  return (
+    <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 text-sm">
+      <Link href={`/manager?month=${prev}`} className={linkClass} aria-label="Previous month">
+        ←
+      </Link>
+      <span className="min-w-32 text-center font-medium">{formatMonth(month)}</span>
+      {next <= thisMonth ? (
+        <Link href={`/manager?month=${next}`} className={linkClass} aria-label="Next month">
+          →
+        </Link>
+      ) : (
+        <span className="px-3 py-1.5 text-slate-300">→</span>
+      )}
+    </div>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  children,
+}: {
+  label: string;
+  value: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-4">
+      <p className="text-sm text-slate-500">{label}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
+      {children}
+    </div>
+  );
+}
+
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="h-10 w-64 animate-pulse rounded bg-slate-100" />
+      <div className="grid gap-4 sm:grid-cols-3">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="h-24 animate-pulse rounded-xl bg-slate-100" />
+        ))}
+      </div>
+      <div className="h-96 animate-pulse rounded-xl bg-slate-100" />
     </div>
   );
 }

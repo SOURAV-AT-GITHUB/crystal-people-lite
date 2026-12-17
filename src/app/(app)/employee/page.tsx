@@ -1,11 +1,13 @@
 import { Suspense } from "react";
 import { Change, ScoreBadge } from "@/components/score";
 import { averageScore, DIMENSIONS, type Review } from "@/lib/domain";
+import { readStoredSteps, type GrowthSteps as Steps } from "@/lib/growth";
 import { formatMonth } from "@/lib/month";
 import { requireViewer } from "@/lib/server/auth";
 import { getEmployee } from "@/lib/server/dal/employees";
-import { listReviewsForEmployee } from "@/lib/server/dal/reviews";
+import { listReviewsForEmployee, listStoredGrowthSteps } from "@/lib/server/dal/reviews";
 import { summarize } from "@/lib/stats";
+import { GrowthSteps } from "./growth-steps";
 import { ScoreChart } from "./score-chart";
 
 export default function EmployeePage() {
@@ -18,9 +20,10 @@ export default function EmployeePage() {
 
 async function MyReviews() {
   const viewer = await requireViewer("employee");
-  const [me, reviews] = await Promise.all([
+  const [me, reviews, stored] = await Promise.all([
     getEmployee(viewer, viewer.employeeId),
     listReviewsForEmployee(viewer, viewer.employeeId),
+    listStoredGrowthSteps(viewer, viewer.employeeId),
   ]);
   const summary = summarize(reviews);
   const firstName = me.name.split(" ")[0];
@@ -96,7 +99,13 @@ async function MyReviews() {
         <h2 className="font-semibold">Timeline</h2>
         <ol className="relative mt-4 space-y-6 border-l border-slate-200 pl-6">
           {reviews.map((review, i) => (
-            <TimelineItem key={review.id} review={review} previous={reviews[i + 1]} />
+            <TimelineItem
+              key={review.id}
+              review={review}
+              previous={reviews[i + 1]}
+              steps={readStoredSteps(stored[review.id])}
+              autoSteps={i === 0}
+            />
           ))}
         </ol>
       </section>
@@ -104,7 +113,17 @@ async function MyReviews() {
   );
 }
 
-function TimelineItem({ review, previous }: { review: Review; previous?: Review }) {
+function TimelineItem({
+  review,
+  previous,
+  steps,
+  autoSteps,
+}: {
+  review: Review;
+  previous?: Review;
+  steps: Steps | null;
+  autoSteps: boolean;
+}) {
   const avg = averageScore(review.scores);
   const change = previous ? avg - averageScore(previous.scores) : null;
 
@@ -142,6 +161,8 @@ function TimelineItem({ review, previous }: { review: Review; previous?: Review 
         <blockquote className="mt-4 border-l-2 border-sky-200 pl-3 text-slate-700">
           {review.comment}
         </blockquote>
+
+        <GrowthSteps reviewId={review.id} initial={steps} auto={autoSteps} />
       </article>
     </li>
   );

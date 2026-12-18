@@ -1,6 +1,7 @@
 import { logout } from "@/app/login/actions";
 import { getSession } from "@/lib/server/auth";
 import { getEmployee } from "@/lib/server/dal/employees";
+import { SignOutButton } from "./sign-out-button";
 
 export async function UserMenu() {
   const session = await getSession();
@@ -14,12 +15,7 @@ export async function UserMenu() {
         <p className="text-xs text-slate-500">{me.jobTitle}</p>
       </div>
       <form action={logout}>
-        <button
-          type="submit"
-          className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm transition hover:bg-slate-50"
-        >
-          Sign out
-        </button>
+        <SignOutButton />
       </form>
     </div>
   );

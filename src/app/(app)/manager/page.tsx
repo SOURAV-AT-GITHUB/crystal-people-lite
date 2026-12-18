@@ -10,6 +10,7 @@ import { requireViewer } from "@/lib/server/auth";
 import { listTeam } from "@/lib/server/dal/employees";
 import { listTeamReviewsBetween } from "@/lib/server/dal/reviews";
 import { needsAttention } from "@/lib/stats";
+import { CoachImpact } from "./coach-impact";
 import { MonthBody, MonthSwitcher, MonthTransition } from "./month-nav";
 
 export const metadata: Metadata = { title: "Team check-ins" };
@@ -82,6 +83,8 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/manager">, "searchPa
                 value={teamAverage === null ? "—" : teamAverage.toFixed(1)}
               />
             </div>
+
+            {reviews.length > 0 && <CoachImpact reviews={reviews} />}
 
             {flagged.length > 0 && (
               <section className="rounded-xl border border-amber-200 bg-amber-50/50 p-4">

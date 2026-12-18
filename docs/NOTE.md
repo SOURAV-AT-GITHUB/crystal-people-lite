@@ -1,29 +1,24 @@
-# Why the AI works this way, and what I'd do next
+# Why I used AI this way, and what I'd do next
 
 ## Why
 
-A performance tool is only as good as what the manager writes. Writing 20 reviews in one sitting, comments drift away from the scores ("great team player" next to a Teamwork 2), turn vague ("good month, keep it up"), or get copied from last month. Every view after that, including the employee's timeline, inherits the problem. So I put the AI at the point where the data is created: a **Review Coach** that checks the comment against the scores before it is saved.
+When I thought about where a tool like this goes wrong, it wasn't the scores. It was the comments. A manager writing 20 reviews in one sitting starts to drift: "great team player" next to a Teamwork score of 2, "good month, keep it up", or last month's comment pasted again. Everything downstream, including what the employee reads, inherits that. So I put the AI at the moment the review is written, not after.
 
-I chose this over "AI writes the review" or a chatbot because:
+The main feature is a **Review Coach** that reads the comment against the scores before the manager saves. It points out where they disagree, where a low score has no reason, where the wording is vague or about the person rather than the work, and whether last month's requests ("agree the loading sequence with dispatch") were followed up. When a score and comment don't match, it suggests the score the comment actually points to and a sentence to explain the gap. The facts in that sentence are left as `[blanks]` for the manager to fill in, because the AI has no way of knowing what really happened on the floor.
 
-- **It does something plain code can't.** Reading free text against numbers needs a language model. Anything that _can_ be computed (score changes, copy-paste, trends, who needs attention) is computed, not guessed.
-- **It can be checked.** Every AI claim must quote the manager's exact words, and the server drops any claim whose quote isn't there. That removes the most likely kind of made-up feedback.
-- **The manager stays the author.** The coach never rewrites anything and never blocks a save. It records whether the manager edited after a flag or submitted anyway, which gives a real measure of whether it helps.
-- **It degrades gracefully.** Gemini, then Groq, then plain-code checks. Free-tier limits running out during a demo doesn't break the app.
+A few rules I set for myself:
 
-Two problems are invisible from inside one review, so the AI also looks across reviews:
+- **Use AI only where code can't do the job.** Score changes, copied comments, trends and who needs attention are all plain code. Reading a sentence against a number is where a language model actually helps.
+- **Make every claim checkable.** The AI has to quote the manager's exact words, and the server throws away anything whose quote isn't really in the comment. Testing showed why this matters: at one point the model called "lazy and has a bad attitude" next to a Teamwork 2 a contradiction and suggested a 5. There's now a rule in code for that case too.
+- **The manager stays in charge.** Nothing is rewritten and nothing is blocked. "Submit anyway" always works. The app records whether the manager fixed the comment or overrode the coach, and the dashboard shows those numbers, so you can see whether the coach is earning its place instead of taking my word for it.
+- **Stay up on free tiers.** Gemini first, Groq if that fails, plain-code checks if both are down. I tried the bigger Gemini models first, but they timed out on the free tier, so I went with Flash-Lite.
 
-- **Across months:** managers ask for things ("agree the loading sequence with dispatch") and never mention them again. The coach checks each request from last month and flags the ones the new comment skips, and the employee sees in their timeline what came of each one.
-- **Across the team:** the same score can mean different things for different people. A consistency check compares the month's comments and points out the same score given for opposite evidence, or a halo score. This is hard for a manager writing 20 reviews in a row to notice. The demo data has a few planted cases in November to show it.
-
-When a score and comment disagree, the coach suggests the score the comment points to and a sentence frame to explain the gap. The facts stay as `[placeholders]` the manager must fill in, so the AI helps with the wording without ever supplying the facts.
-
-On the employee side, **Growth Steps** answer the question a score can't: "what do I actually do next month?" They use the same quote rule, and when the comment is too vague they suggest questions to ask the manager instead of inventing advice. That also points back at the coach's purpose: better input gives better output.
+Two other things you can't see from inside a single review. On the dashboard, a consistency check compares a month's comments across the team and flags the same score given for opposite behaviour, or a halo score. The AI only sees E1, E2 and so on, never names. On the employee side, **Growth Steps** turn the comment into two or three concrete things to do next month, each tied to the words it came from. If the feedback is too vague to act on, it suggests questions to ask the manager instead of making advice up.
 
 ## With more time
 
-- Real authentication (Supabase Auth with per-user RLS) instead of demo logins.
-- Manager sign-off on Growth Steps before the employee sees them.
-- Calibration across several managers, not just within one manager's team, once there is more than one team.
-- A larger evaluation set than `ai:eval`'s fixed cases, built from real-world-style comments, to measure the coach's precision and tune prompts against it.
-- An audit log of review edits, and a paid AI tier with a no-training guarantee before any real HR data goes in.
+- Real logins (Supabase Auth with per-user row-level security) instead of demo accounts.
+- Let the manager approve Growth Steps before the employee sees them.
+- Compare scoring across managers, not just within one team.
+- A proper evaluation set of realistic comments to measure how often the coach is right, rather than a handful of fixed test cases.
+- An edit history for reviews, and a paid AI tier that doesn't train on our data before any real HR data goes in.

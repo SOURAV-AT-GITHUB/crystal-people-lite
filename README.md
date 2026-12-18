@@ -10,7 +10,7 @@ Monthly performance check-ins for a team of 20, built for the Crystal Group hiri
 - **Scoring consistency** compares a month's reviews across the team: the same score for different evidence, or different scores for the same evidence.
 - **Growth Steps** turn a manager's comment into 2–3 concrete things the employee can do next month, each tied to the exact words it came from.
 
-See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the one-page technical overview and [docs/NOTE.md](docs/NOTE.md) for why the AI is used this way.
+See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the technical docs and user guide, and [docs/NOTE.md](docs/NOTE.md) for why the AI is used this way.
 
 ## Tech stack
 

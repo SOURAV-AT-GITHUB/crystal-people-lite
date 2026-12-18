@@ -1,4 +1,59 @@
-# Crystal People Lite — Technical overview
+# Crystal People Lite — Technical Docs & User Guide
+
+Monthly performance check-ins for a team of 20: managers score each person 1–5 on Output Quality, Attendance and Teamwork with a comment; employees see their history. AI helps write better reviews and turn them into next steps.
+
+- **Live app:** https://crystal-people-lite-orcin.vercel.app
+- **Code:** https://github.com/SOURAV-AT-GITHUB/crystal-people-lite
+
+# Part 1 — User guide
+
+## Signing in
+
+Password for every account: `demo123`. The sign-in page has one-click buttons for the main demo accounts.
+
+| Username | Who                              | Good for                             |
+| -------- | -------------------------------- | ------------------------------------ |
+| `anita`  | Anita Desai, Operations Manager  | Everything on the manager side       |
+| `ravi`   | Ravi Kumar, Cold Room Operator   | Requests carried month to month      |
+| `arjun`  | Arjun Mehta, Forklift Operator   | Attendance falling for three months  |
+| `sneha`  | Sneha Iyer, Dispatch Coordinator | Vague feedback turned into questions |
+
+Any other employee signs in with their first name in lower case (e.g. `priya`, `karan`).
+
+## Manager
+
+**Team dashboard.** Pick a month with ← →. You see how many people are reviewed, the team average, a **Needs attention** list (any score of 2 or less, or a clear drop) and the team table with **Review** / **Edit** for each person.
+
+**Writing a review.**
+
+1. Click **Review** next to a person. Last month's requests and earlier reviews are shown on the right.
+2. Pick a score from 1 to 5 for each area and write a comment (at least 20 characters).
+3. Click **Submit review**. The **Review Coach** checks the comment first (a few seconds):
+   - If everything is fine, the review is saved straight away.
+   - If not, you see what's wrong: a score the comment contradicts, a score with no reason, vague or personal wording, a copied comment, or one of last month's requests not followed up.
+4. Fix it, or use the shortcuts: **Change Teamwork to 4** sets the suggested score; **Add this sentence to the comment** adds a sentence with `[blanks]` to fill in; **Show in comment** highlights the phrase. You can't save while a `[blank]` is still there.
+5. Or press **Submit anyway**. The manager always has the final say.
+
+**Review Coach this month.** On the dashboard: how many reviews were clear on the first check, improved after feedback, or saved with flags open.
+
+**Scoring consistency.** On the dashboard, click **Check {month}** (needs at least 3 reviews). The AI compares the month's comments and lists the same score given for opposite behaviour, different scores for the same behaviour, and the same score in every area when the comment covers only one. Each card links to the reviews. Try **November 2026**: the demo data has planted cases.
+
+## Employee
+
+- **Summary cards:** latest average and change, strongest area, area to work on.
+- **Score trend:** a chart of the three areas by month.
+- **Timeline:** every month's scores and the manager's comment, newest first, with what came of last month's requests.
+- **Growth Steps:** 2–3 concrete things to do next month, each showing the words of the comment it came from. If the comment is too vague, you get questions to ask your manager instead. The latest month loads by itself; older months have a **Suggest next steps** button.
+
+## A 5-minute tour
+
+1. Sign in as `anita`, open **Ravi Kumar** for December.
+2. Give Teamwork **2** and write _"Ravi is a great team player and always helps everyone."_ Submit: see the mismatch, the suggested score and the sentence to fill in.
+3. Write a proper comment that mentions the loading sequence from November: see it marked as followed up. Save.
+4. Back on the dashboard, press ← to November and click **Check November 2026**.
+5. Sign out and sign in as `ravi`: see the chart, the timeline and Growth Steps.
+
+# Part 2 — Technical overview
 
 ## Architecture
 
@@ -54,4 +109,4 @@ The server **keeps an AI claim only if its quote is really in the comment**, dro
 
 ## Running locally
 
-See the [README](../README.md): set `.env.local`, apply the migration, `npm run seed`, `npm run dev`.
+Node 22+: `npm install`, copy `.env.example` to `.env.local` and fill it in, run the SQL migration in Supabase, then `npm run seed` and `npm run dev`. Full steps are in the README.

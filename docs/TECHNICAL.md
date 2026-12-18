@@ -39,7 +39,7 @@ One review per employee per month is enforced by a unique constraint; scores are
 
 ## Testing
 
-- 46 unit tests (Vitest) for months, validation, stats, coach checks, quote verification, session tokens and the AI client's fallback logic.
+- 50 unit tests (Vitest) for months, validation, stats, coach checks, quote verification, session tokens and the AI client's fallback logic.
 - `npm run check` (lint, typecheck, format, tests) and a production build run in GitHub Actions.
 - Scripts against the live services: `db:check`, `dal:smoke`, `ai:check`.
 

@@ -14,7 +14,7 @@ I chose this over "AI writes the review" or a chatbot because:
 Two problems are invisible from inside one review, so the AI also looks across reviews:
 
 - **Across months:** managers ask for things ("agree the loading sequence with dispatch") and never mention them again. The coach checks each request from last month and flags the ones the new comment skips, and the employee sees in their timeline what came of each one.
-- **Across the team:** the same score can mean different things for different people. A consistency check compares the month's comments and points out the same score given for opposite evidence, or a halo score. On the demo data it found two people with word-for-word identical comments but different scores, which a manager doing 20 reviews would not spot.
+- **Across the team:** the same score can mean different things for different people. A consistency check compares the month's comments and points out the same score given for opposite evidence, or a halo score. This is hard for a manager writing 20 reviews in a row to notice. The demo data has a few planted cases in November to show it.
 
 When a score and comment disagree, the coach suggests the score the comment points to and a sentence frame to explain the gap. The facts stay as `[placeholders]` the manager must fill in, so the AI helps with the wording without ever supplying the facts.
 

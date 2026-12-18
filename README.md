@@ -30,7 +30,7 @@ cp .env.example .env.local      # fill in the values
 
 1. **Database:** run [`supabase/migrations/20261218000000_init_schema.sql`](supabase/migrations) in the Supabase SQL editor.
 2. **Check the connection:** `npm run db:check`
-3. **Demo data:** `npm run seed` (1 manager, 20 employees, ~6 months of reviews; safe to re-run, `npm run seed -- --reset` to start over)
+3. **Demo data:** `npm run seed` (1 manager, 20 employees, 124 role-specific reviews from June to December 2026; safe to re-run, `npm run seed -- --reset` to start over)
 4. **AI keys (optional):** `npm run ai:check` lists the models your key can use and pings each provider. Without keys the app still works: the Review Coach falls back to basic checks and Growth Steps are hidden.
 5. **Run it:** `npm run dev` and open http://localhost:3000
 
@@ -38,25 +38,32 @@ cp .env.example .env.local      # fill in the values
 
 Password for everyone: `demo123`
 
-| Username | Who                         | Good for showing                               |
-| -------- | --------------------------- | ---------------------------------------------- |
-| `anita`  | Anita Desai, manager        | Team dashboard, review form, Review Coach      |
-| `ravi`   | Ravi Kumar, cold room       | Asks carried month to month, one contradiction |
-| `arjun`  | Arjun Mehta, forklift       | Attendance falling for three months            |
-| `sneha`  | Sneha Iyer, dispatch        | Vague comments → questions to ask              |
-| `vikram` | Vikram Singh, reefer driver | Copy-pasted comment                            |
-| `rahul`  | Rahul Verma, maintenance    | Steady improvement                             |
+| Username | Who                         | Good for showing                            |
+| -------- | --------------------------- | ------------------------------------------- |
+| `anita`  | Anita Desai, manager        | Team dashboard, review form, Review Coach   |
+| `ravi`   | Ravi Kumar, cold room       | Requests carried month to month, follow-ups |
+| `arjun`  | Arjun Mehta, forklift       | Attendance falling for three months         |
+| `sneha`  | Sneha Iyer, dispatch        | Vague comments → questions to ask           |
+| `vikram` | Vikram Singh, reefer driver | Copy-pasted comment                         |
+| `rahul`  | Rahul Verma, maintenance    | Steady improvement                          |
 
 Every other employee signs in with their first name.
 
-### Try the Review Coach
+### A 5-minute tour
 
-Sign in as `anita`, open **Ravi Kumar** for the current month and try:
+Sign in as `anita` (manager).
 
-1. Teamwork **2**, comment _"Ravi is a great team player and always helps everyone."_ → flagged as a mismatch and too short.
-2. Attendance **2** with no mention of attendance → "no reason given".
-3. _"Good month, keep it up."_ → flagged as vague.
-4. Fix the comment and submit, or press **Submit anyway**. What happened is saved with the review.
+**Review Coach.** Open **Ravi Kumar** for December (he has no December review yet) and try:
+
+1. Teamwork **2** with _"Ravi is a great team player and always helps everyone."_ → **Score and comment disagree**. The coach says the comment reads more like a higher score: **Change Teamwork to…** sets it in one click, and **Add this sentence to the comment** adds a sentence with `[gaps]` for you to fill in. A comment with an unfilled `[gap]` can't be saved.
+2. Attendance **2** without mentioning attendance → **No reason given**, with a sentence frame to explain it.
+3. Leave out Ravi's November requests (the loading sequence, raising issues with the supervisor) → **Last month's request not followed up**. Mention them and they show as ✓ followed up.
+4. _"He is lazy and has a bad attitude"_ → **About the person, not the work**. _"Good month, keep it up."_ → **Vague**.
+5. Fix the comment and submit, or press **Submit anyway**. What happened is saved with the review and counted in **Review Coach this month** on the dashboard.
+
+**Scoring consistency.** Go back to the team, press ← to **November 2026** and click **Check November 2026**. The demo data has planted cases for it to find: Suresh and Manoj both got Teamwork 3 for opposite behaviour, Karan and Fatima got Attendance 3 and 5 for the same record, and Pooja got 4 in every area for a comment only about output. It's an AI check, so the exact list can vary.
+
+**Employee view.** Sign in as `ravi` to see the trend chart, the timeline, Growth Steps for the latest review and, once you have saved his December review, what came of November's requests. `sneha` shows Growth Steps turning vague feedback into questions to ask.
 
 ## Scripts
 

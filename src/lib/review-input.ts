@@ -35,6 +35,19 @@ export const reviewInputSchema = z.object({
 
 export type ReviewInput = z.infer<typeof reviewInputSchema>;
 
+export type ReviewField = "outputQuality" | "attendance" | "teamwork" | "comment";
+export type ReviewFieldErrors = Partial<Record<ReviewField, string>>;
+
+// First message per field, e.g. { attendance: "Pick a score", comment: "Write at least 20 characters" }.
+export function reviewFieldErrors(issues: { path: PropertyKey[]; message: string }[]) {
+  const errors: ReviewFieldErrors = {};
+  for (const issue of issues) {
+    const key = issue.path.at(-1) as ReviewField;
+    errors[key] ??= issue.message;
+  }
+  return errors;
+}
+
 const dimensionKey = z.enum(["outputQuality", "attendance", "teamwork"]);
 
 // What the Review Coach showed the manager and what they did about it. Saved with the review.

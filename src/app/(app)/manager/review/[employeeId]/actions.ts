@@ -2,18 +2,16 @@
 
 import { redirect } from "next/navigation";
 import type { CoachResult } from "@/lib/coach";
-import { reviewInputSchema } from "@/lib/review-input";
+import { reviewFieldErrors, reviewInputSchema, type ReviewFieldErrors } from "@/lib/review-input";
 import { requireViewer } from "@/lib/server/auth";
 import { checkReview } from "@/lib/server/coach";
 import { getEmployee } from "@/lib/server/dal/employees";
 import { DataAccessError } from "@/lib/server/dal/errors";
 import { saveReview } from "@/lib/server/dal/reviews";
 
-type FieldKey = "outputQuality" | "attendance" | "teamwork" | "comment";
-
 export type SaveState = {
   error?: string;
-  fieldErrors?: Partial<Record<FieldKey, string>>;
+  fieldErrors?: ReviewFieldErrors;
 };
 
 function readForm(formData: FormData) {
@@ -29,15 +27,6 @@ function readForm(formData: FormData) {
   };
 }
 
-function fieldErrorsFrom(issues: { path: PropertyKey[]; message: string }[]) {
-  const errors: SaveState["fieldErrors"] = {};
-  for (const issue of issues) {
-    const key = issue.path.at(-1) as FieldKey;
-    errors[key] ??= issue.message;
-  }
-  return errors;
-}
-
 export type CheckState =
   | { ok: true; result: CoachResult }
   | { ok: false; error: string; fieldErrors?: SaveState["fieldErrors"] };
@@ -49,7 +38,7 @@ export async function checkReviewAction(formData: FormData): Promise<CheckState>
     return {
       ok: false,
       error: "Fill in all three scores and a comment first.",
-      fieldErrors: fieldErrorsFrom(parsed.error.issues),
+      fieldErrors: reviewFieldErrors(parsed.error.issues),
     };
   }
   try {
@@ -67,7 +56,7 @@ export async function saveReviewAction(_prev: SaveState, formData: FormData): Pr
   if (!parsed.success) {
     return {
       error: "Please fix the highlighted fields.",
-      fieldErrors: fieldErrorsFrom(parsed.error.issues),
+      fieldErrors: reviewFieldErrors(parsed.error.issues),
     };
   }
 

@@ -3,7 +3,13 @@
 import { startTransition, useActionState, useRef, useState, useTransition } from "react";
 import type { CoachResult } from "@/lib/coach";
 import { DIMENSIONS, type AiCheckStatus, type DimensionKey, type Scores } from "@/lib/domain";
-import { COMMENT_MAX_LENGTH, COMMENT_MIN_LENGTH } from "@/lib/review-input";
+import {
+  COMMENT_MAX_LENGTH,
+  COMMENT_MIN_LENGTH,
+  reviewFieldErrors,
+  reviewInputSchema,
+  type ReviewField,
+} from "@/lib/review-input";
 import { checkReviewAction, saveReviewAction, type SaveState } from "./actions";
 import { CoachPanel } from "./coach-panel";
 
@@ -36,14 +42,41 @@ export function ReviewForm({ employeeId, month, initialScores, initialComment = 
   const [check, setCheck] = useState<{ draft: string; result: CoachResult } | null>(null);
   const [firstFlags, setFirstFlags] = useState<number | null>(null);
   const [checkError, setCheckError] = useState<SaveState>({});
+  const [triedIncomplete, setTriedIncomplete] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
 
   const draft = JSON.stringify([scores, comment.trim()]);
   const checkedThisDraft = check?.draft === draft;
   const busy = saving || checking;
-  const fieldErrors = { ...state.fieldErrors, ...checkError.fieldErrors };
-  const error = checkError.error ?? state.error;
+
+  // Same rules as the server, checked in the browser so an incomplete form never hits the server.
+  // Errors only show after a submit attempt and clear as each field is filled in.
+  const parsed = reviewInputSchema.safeParse({ employeeId, month, scores, comment });
+  const draftErrors = parsed.success ? {} : reviewFieldErrors(parsed.error.issues);
+  const showDraftErrors = triedIncomplete && !parsed.success;
+
+  const fieldErrors = {
+    ...state.fieldErrors,
+    ...checkError.fieldErrors,
+    ...(showDraftErrors ? draftErrors : {}),
+  };
+  const error = showDraftErrors
+    ? `Fill in all three scores and a comment of at least ${COMMENT_MIN_LENGTH} characters.`
+    : (checkError.error ?? state.error);
+
+  // Returns true when the form is complete; otherwise shows the errors and focuses the first gap.
+  function ensureComplete() {
+    if (parsed.success) return true;
+    setTriedIncomplete(true);
+    const first = (["outputQuality", "attendance", "teamwork", "comment"] as ReviewField[]).find(
+      (key) => key in draftErrors,
+    );
+    if (first === "comment") textRef.current?.focus();
+    else if (first)
+      formRef.current?.querySelector<HTMLInputElement>(`input[name="${first}"]`)?.focus();
+    return false;
+  }
 
   function submit(formData: FormData, result: CoachResult, first: number) {
     formData.set(
@@ -54,7 +87,7 @@ export function ReviewForm({ employeeId, month, initialScores, initialComment = 
   }
 
   function runCheck(thenSubmit: boolean) {
-    if (!formRef.current) return;
+    if (!formRef.current || !ensureComplete()) return;
     const formData = new FormData(formRef.current);
     const draftAtCheck = draft;
 
@@ -75,6 +108,7 @@ export function ReviewForm({ employeeId, month, initialScores, initialComment = 
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!ensureComplete()) return;
     if (checkedThisDraft && check && firstFlags !== null) {
       submit(new FormData(e.currentTarget), check.result, firstFlags);
     } else {
@@ -108,7 +142,7 @@ export function ReviewForm({ employeeId, month, initialScores, initialComment = 
               return (
                 <label
                   key={value}
-                  className={`cursor-pointer rounded-lg border px-2 py-2 text-center transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-sky-300 ${
+                  className={`cursor-pointer rounded-lg border px-2 py-2 text-center transition has-focus-visible:ring-2 has-focus-visible:ring-sky-300 ${
                     selected
                       ? "border-sky-600 bg-sky-50 text-sky-900"
                       : "border-slate-200 hover:border-slate-300 hover:bg-slate-50"
@@ -143,13 +177,14 @@ export function ReviewForm({ employeeId, month, initialScores, initialComment = 
         </p>
         <textarea
           ref={textRef}
+          aria-invalid={Boolean(fieldErrors.comment)}
           id="comment"
           name="comment"
           rows={6}
           value={comment}
           onChange={(e) => setComment(e.target.value)}
           maxLength={COMMENT_MAX_LENGTH}
-          className="mt-2 block w-full rounded-lg border border-slate-300 px-3 py-2 shadow-sm selection:bg-amber-200 focus:border-sky-500 focus:ring-2 focus:ring-sky-200 focus:outline-none"
+          className="mt-2 block w-full rounded-lg border border-slate-300 px-3 py-2 shadow-sm selection:bg-amber-200 focus:border-sky-500 focus:ring-2 focus:ring-sky-200 focus:outline-none aria-invalid:border-rose-400"
           placeholder="e.g. Temperature logs were complete every shift. Two late starts in the second week…"
         />
         <div className="mt-1 flex justify-between text-xs">

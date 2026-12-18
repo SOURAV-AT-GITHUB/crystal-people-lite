@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reviewInputSchema } from "./review-input";
+import { reviewFieldErrors, reviewInputSchema } from "./review-input";
 
 const valid = {
   employeeId: "6f1c2b9e-1d2a-4c3b-9e8f-0a1b2c3d4e5f",
@@ -38,5 +38,18 @@ describe("reviewInputSchema", () => {
     expect(reviewInputSchema.safeParse({ ...valid, month: "2026-13" }).success).toBe(false);
     expect(reviewInputSchema.safeParse({ ...valid, month: "2026-12-01" }).success).toBe(false);
     expect(reviewInputSchema.safeParse({ ...valid, employeeId: "ravi" }).success).toBe(false);
+  });
+});
+
+describe("reviewFieldErrors", () => {
+  it("gives one message per missing field for an empty form", () => {
+    const parsed = reviewInputSchema.safeParse({ ...valid, scores: {}, comment: "" });
+    expect(parsed.success).toBe(false);
+    expect(reviewFieldErrors(parsed.error!.issues)).toEqual({
+      outputQuality: "Pick a score",
+      attendance: "Pick a score",
+      teamwork: "Pick a score",
+      comment: "Write at least 20 characters",
+    });
   });
 });

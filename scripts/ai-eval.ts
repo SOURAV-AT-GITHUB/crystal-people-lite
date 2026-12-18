@@ -96,7 +96,7 @@ async function main() {
     const person = await findEmployeeByUsername(username);
     if (!person) continue;
     const [latest] = await listReviewsForEmployee(manager, person.id);
-    const steps = await getGrowthSteps(manager, latest.id);
+    const steps = await getGrowthSteps(manager, latest.id, { fresh: true });
     console.log(`${person.name}, ${latest.month}: "${latest.comment}"`);
     if (!steps) {
       failures++;
@@ -106,6 +106,11 @@ async function main() {
     for (const s of steps.steps)
       console.log(`    • [${s.dimension}] ${s.action}  (from "${s.evidence}")`);
     for (const q of steps.questions) console.log(`    ? ${q}`);
+    // Sneha's comment is only vague phrases: expect questions, not invented steps.
+    if (username === "sneha" && (steps.steps.length > 0 || steps.questions.length === 0)) {
+      failures++;
+      console.log("    ✗ expected questions only for a vague comment");
+    }
     console.log();
   }
 

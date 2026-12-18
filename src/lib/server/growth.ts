@@ -3,6 +3,7 @@ import { DIMENSIONS, type Viewer } from "@/lib/domain";
 import {
   growthStepsSchema,
   readStoredSteps,
+  toStoredSteps,
   verifyGrowthSteps,
   type GrowthSteps,
 } from "@/lib/growth";
@@ -44,17 +45,20 @@ Return up to 3 "steps". Each step:
 - "dimension": outputQuality, attendance or teamwork.
 Focus on the lowest scores and anything the manager asked for.
 
-If the comment is too vague to act on, return no steps and up to 2 "questions" the employee could ask their manager to get specific feedback. Otherwise "questions" can be empty.
+Only make a step from a sentence that names a specific task, behaviour, event or request (e.g. "late four times", "agree the loading sequence with dispatch").
+Generic phrases such as "good month", "keep it up" or "needs to be more proactive" are not enough: never invent a task for them. Instead add a "question" the employee could ask their manager to find out what is meant (up to 2).
+If nothing in the comment is specific, return no steps, only questions. If everything is specific, "questions" can be empty.
 Reply with JSON only.`;
 
 // Returns cached steps, or asks the AI and caches the answer. Null means AI isn't available
-// right now; the page just hides the section.
+// right now; the page just hides the section. `fresh` skips the cache (used by ai:eval).
 export async function getGrowthSteps(
   viewer: Viewer,
   reviewId: string,
+  { fresh = false } = {},
 ): Promise<GrowthSteps | null> {
   const { review, stored } = await getReviewForGrowth(viewer, reviewId);
-  const cached = readStoredSteps(stored);
+  const cached = fresh ? null : readStoredSteps(stored);
   if (cached) return cached;
 
   const employee = await getEmployee(viewer, review.employeeId);
@@ -78,7 +82,7 @@ ${review.comment}
     });
     const steps = verifyGrowthSteps(data, review.comment);
     if (viewer.employeeId === review.employeeId) {
-      await storeGrowthSteps(viewer, reviewId, steps);
+      await storeGrowthSteps(viewer, reviewId, toStoredSteps(steps));
     }
     return steps;
   } catch (err) {

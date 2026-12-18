@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readStoredSteps, verifyGrowthSteps } from "./growth";
+import { readStoredSteps, toStoredSteps, verifyGrowthSteps } from "./growth";
 
 const comment =
   "Late four times again this month. Putaway accuracy slipped slightly. We need to talk about what is causing the late starts.";
@@ -35,12 +35,15 @@ describe("verifyGrowthSteps", () => {
 });
 
 describe("readStoredSteps", () => {
-  it("accepts a valid stored value and rejects junk", () => {
-    expect(readStoredSteps({ steps: [], questions: ["Ask about targets"] })).toEqual({
-      steps: [],
-      questions: ["Ask about targets"],
-    });
+  it("reads back what was stored and rejects junk", () => {
+    const steps = { steps: [], questions: ["Ask about targets"] };
+    expect(readStoredSteps(toStoredSteps(steps))).toEqual(steps);
     expect(readStoredSteps(null)).toBeNull();
     expect(readStoredSteps({ steps: "nope" })).toBeNull();
+  });
+
+  it("ignores steps cached under an older prompt", () => {
+    expect(readStoredSteps({ steps: [], questions: ["Ask about targets"] })).toBeNull();
+    expect(readStoredSteps({ steps: [], questions: [], v: 1 })).toBeNull();
   });
 });

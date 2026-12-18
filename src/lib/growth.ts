@@ -26,7 +26,18 @@ export function verifyGrowthSteps(answer: GrowthSteps, comment: string): GrowthS
   };
 }
 
+// Bump when the Growth Steps prompt changes, so steps cached under the old prompt are made again.
+export const GROWTH_VERSION = 2;
+
+const storedSchema = growthStepsSchema.extend({ v: z.literal(GROWTH_VERSION) });
+
+export function toStoredSteps(steps: GrowthSteps) {
+  return { ...steps, v: GROWTH_VERSION };
+}
+
 export function readStoredSteps(value: unknown): GrowthSteps | null {
-  const parsed = growthStepsSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
+  const parsed = storedSchema.safeParse(value);
+  if (!parsed.success) return null;
+  const { steps, questions } = parsed.data;
+  return { steps, questions };
 }

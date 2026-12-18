@@ -7,7 +7,7 @@
  * tiny JSON request to each configured provider.
  */
 import { z } from "zod";
-import { askJson, providersFromEnv } from "@/lib/server/ai/client";
+import { askJson, DEFAULTS, providersFromEnv } from "@/lib/server/ai/client";
 
 async function listModels(baseUrl: string, apiKey: string) {
   const res = await fetch(`${baseUrl.replace(/\/$/, "")}/models`, {
@@ -19,15 +19,33 @@ async function listModels(baseUrl: string, apiKey: string) {
   return ids.filter((id) => /flash|gpt-oss|llama|qwen/i.test(id)).join("\n    ");
 }
 
+const SETTINGS = [
+  "AI_PRIMARY_BASE_URL",
+  "AI_PRIMARY_API_KEY",
+  "AI_PRIMARY_MODEL",
+  "AI_FALLBACK_BASE_URL",
+  "AI_FALLBACK_API_KEY",
+  "AI_FALLBACK_MODEL",
+];
+
 async function main() {
-  const { AI_PRIMARY_BASE_URL, AI_PRIMARY_API_KEY, AI_PRIMARY_MODEL } = process.env;
+  const { AI_PRIMARY_API_KEY, AI_PRIMARY_MODEL } = process.env;
+  const AI_PRIMARY_BASE_URL = process.env.AI_PRIMARY_BASE_URL || DEFAULTS.primary.baseUrl;
+
+  // Show which settings are present, never their values.
+  console.log("Settings:");
+  for (const name of SETTINGS) {
+    const value = process.env[name];
+    console.log(`  ${value ? "✓" : "✗"} ${name}${value ? "" : " (not set, using default)"}`);
+  }
+  console.log();
 
   if (AI_PRIMARY_BASE_URL && AI_PRIMARY_API_KEY) {
     console.log(
       "Models visible to the primary key:\n    " +
         (await listModels(AI_PRIMARY_BASE_URL, AI_PRIMARY_API_KEY)),
     );
-    if (!AI_PRIMARY_MODEL) console.log("\n→ Pick one and set AI_PRIMARY_MODEL in .env.local.");
+    if (!AI_PRIMARY_MODEL) console.log(`\n→ Using default model ${DEFAULTS.primary.model}.`);
   } else {
     console.log("Primary provider not configured (AI_PRIMARY_BASE_URL / AI_PRIMARY_API_KEY).");
   }

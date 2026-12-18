@@ -60,15 +60,22 @@ describe("askJson", () => {
 });
 
 describe("providersFromEnv", () => {
-  it("skips providers with missing settings", () => {
+  it("needs only the API keys and fills in defaults", () => {
+    const list = providersFromEnv({ AI_PRIMARY_API_KEY: "k1", AI_FALLBACK_API_KEY: "k2" });
+    expect(list.map((p) => [p.name, p.model])).toEqual([
+      ["primary", "gemini-3.5-flash-lite"],
+      ["fallback", "openai/gpt-oss-120b"],
+    ]);
+    expect(list[0].baseUrl).toContain("generativelanguage.googleapis.com");
+  });
+
+  it("skips a provider without a key and honours overrides", () => {
     const list = providersFromEnv({
-      AI_PRIMARY_BASE_URL: "https://a.test",
-      AI_PRIMARY_API_KEY: "k",
-      AI_PRIMARY_MODEL: "",
-      AI_FALLBACK_BASE_URL: "https://b.test",
       AI_FALLBACK_API_KEY: "k2",
-      AI_FALLBACK_MODEL: "m2",
+      AI_FALLBACK_MODEL: "openai/gpt-oss-20b",
+      AI_FALLBACK_REASONING: "low",
     });
-    expect(list.map((p) => p.name)).toEqual(["fallback"]);
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ model: "openai/gpt-oss-20b", reasoningEffort: "low" });
   });
 });

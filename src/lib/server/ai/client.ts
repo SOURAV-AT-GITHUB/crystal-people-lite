@@ -6,6 +6,7 @@ export type Provider = {
   baseUrl: string;
   apiKey: string;
   model: string;
+  reasoningEffort?: string;
 };
 
 export class AiUnavailableError extends Error {
@@ -15,24 +16,39 @@ export class AiUnavailableError extends Error {
   }
 }
 
+// Only the API keys are required; URLs and models fall back to these.
+export const DEFAULTS = {
+  primary: {
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai/",
+    model: "gemini-3.5-flash-lite",
+  },
+  fallback: {
+    baseUrl: "https://api.groq.com/openai/v1",
+    model: "openai/gpt-oss-120b",
+  },
+};
+
 export function providersFromEnv(
   env: Record<string, string | undefined> = process.env,
 ): Provider[] {
   const list: Provider[] = [];
-  if (env.AI_PRIMARY_API_KEY && env.AI_PRIMARY_MODEL && env.AI_PRIMARY_BASE_URL) {
+  const primaryModel = env.AI_PRIMARY_MODEL || DEFAULTS.primary.model;
+  if (env.AI_PRIMARY_API_KEY && primaryModel) {
     list.push({
       name: "primary",
-      baseUrl: env.AI_PRIMARY_BASE_URL,
+      baseUrl: env.AI_PRIMARY_BASE_URL || DEFAULTS.primary.baseUrl,
       apiKey: env.AI_PRIMARY_API_KEY,
-      model: env.AI_PRIMARY_MODEL,
+      model: primaryModel,
+      reasoningEffort: env.AI_PRIMARY_REASONING || undefined,
     });
   }
-  if (env.AI_FALLBACK_API_KEY && env.AI_FALLBACK_MODEL && env.AI_FALLBACK_BASE_URL) {
+  if (env.AI_FALLBACK_API_KEY) {
     list.push({
       name: "fallback",
-      baseUrl: env.AI_FALLBACK_BASE_URL,
+      baseUrl: env.AI_FALLBACK_BASE_URL || DEFAULTS.fallback.baseUrl,
       apiKey: env.AI_FALLBACK_API_KEY,
-      model: env.AI_FALLBACK_MODEL,
+      model: env.AI_FALLBACK_MODEL || DEFAULTS.fallback.model,
+      reasoningEffort: env.AI_FALLBACK_REASONING || undefined,
     });
   }
   return list;
@@ -68,6 +84,7 @@ export async function askJson<T>(req: JsonRequest<T>): Promise<{ data: T; provid
         body: JSON.stringify({
           model: provider.model,
           temperature: 0,
+          ...(provider.reasoningEffort && { reasoning_effort: provider.reasoningEffort }),
           messages: [
             { role: "system", content: req.system },
             { role: "user", content: req.user },

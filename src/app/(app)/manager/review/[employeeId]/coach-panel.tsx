@@ -1,3 +1,4 @@
+import { Skeleton, Spinner } from "@/components/skeleton";
 import type { CoachResult, IssueType, Stance } from "@/lib/coach";
 import { DIMENSIONS } from "@/lib/domain";
 
@@ -100,6 +101,24 @@ export function CoachPanel({ result, stale, onQuoteClick }: Props) {
           You&apos;ve changed the review since this check. Submitting will check it again.
         </p>
       )}
+    </section>
+  );
+}
+
+// Placeholder while the check runs (the AI takes a few seconds).
+export function CoachChecking() {
+  return (
+    <section aria-busy="true" className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+      <p className="flex items-center gap-2 text-sm font-medium text-slate-700">
+        <Spinner className="text-sky-600" />
+        Checking the comment against the scores…
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} className="h-6 w-40 rounded-full" />
+        ))}
+      </div>
+      <Skeleton className="mt-3 h-14 rounded-lg" />
     </section>
   );
 }

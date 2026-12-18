@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useRef } from "react";
+import { Spinner } from "@/components/skeleton";
 import { login, type LoginState } from "./actions";
 
 const DEMO_ACCOUNTS = [
@@ -62,8 +63,9 @@ export function LoginForm({ demoPassword }: { demoPassword: string }) {
         <button
           type="submit"
           disabled={pending}
-          className="w-full rounded-lg bg-sky-700 px-4 py-2.5 font-medium text-white shadow-sm transition hover:bg-sky-800 disabled:opacity-60"
+          className="flex w-full items-center justify-center gap-2 rounded-lg bg-sky-700 px-4 py-2.5 font-medium text-white shadow-sm transition hover:bg-sky-800 disabled:cursor-wait disabled:opacity-70"
         >
+          {pending && <Spinner />}
           {pending ? "Signing in…" : "Sign in"}
         </button>
       </form>

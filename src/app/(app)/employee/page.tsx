@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Change, ScoreBadge } from "@/components/score";
+import { Skeleton, StatCardsSkeleton } from "@/components/skeleton";
 import { averageScore, DIMENSIONS, type Review } from "@/lib/domain";
 import { readStoredSteps, type GrowthSteps as Steps } from "@/lib/growth";
 import { formatMonth } from "@/lib/month";
@@ -173,14 +174,29 @@ function TimelineItem({
 
 function PageSkeleton() {
   return (
-    <div className="space-y-6">
-      <div className="h-10 w-48 animate-pulse rounded bg-slate-100" />
-      <div className="grid gap-4 sm:grid-cols-3">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="h-24 animate-pulse rounded-xl bg-slate-100" />
+    <div className="space-y-8" aria-busy="true">
+      <div className="space-y-2">
+        <Skeleton className="h-8 w-40" />
+        <Skeleton className="h-4 w-96 max-w-full" />
+      </div>
+      <StatCardsSkeleton />
+      <section className="rounded-xl border border-slate-200 bg-white p-5">
+        <Skeleton className="h-5 w-32" />
+        <Skeleton className="mt-4 h-64 rounded-lg" />
+      </section>
+      <div className="space-y-4">
+        <Skeleton className="h-5 w-24" />
+        {[0, 1].map((i) => (
+          <div key={i} className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
+            <div className="flex justify-between">
+              <Skeleton className="h-5 w-32" />
+              <Skeleton className="h-6 w-20" />
+            </div>
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-4/5" />
+          </div>
         ))}
       </div>
-      <div className="h-72 animate-pulse rounded-xl bg-slate-100" />
     </div>
   );
 }

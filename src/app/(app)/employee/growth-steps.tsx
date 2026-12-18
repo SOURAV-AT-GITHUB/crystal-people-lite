@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { Skeleton, Spinner } from "@/components/skeleton";
 import { DIMENSIONS } from "@/lib/domain";
 import type { GrowthSteps as Steps } from "@/lib/growth";
 import { growthStepsAction } from "./actions";
@@ -32,8 +33,16 @@ export function GrowthSteps({ reviewId, initial, auto }: Props) {
 
   if (loading) {
     return (
-      <div className="mt-4 rounded-lg bg-sky-50/60 p-3 text-sm text-slate-500">
-        Working out next steps from this feedback…
+      <div className="mt-4 rounded-lg border border-sky-100 bg-sky-50/60 p-4" aria-busy="true">
+        <p className="flex items-center gap-2 text-sm text-sky-900">
+          <Spinner className="text-sky-600" />
+          Working out next steps from this feedback…
+        </p>
+        <div className="mt-3 space-y-2">
+          <Skeleton className="h-4 w-11/12 bg-sky-100" />
+          <Skeleton className="h-4 w-4/5 bg-sky-100" />
+          <Skeleton className="h-4 w-3/5 bg-sky-100" />
+        </div>
       </div>
     );
   }

@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { LinkPending } from "@/components/link-pending";
 import { ScoreRow } from "@/components/score";
+import { Skeleton } from "@/components/skeleton";
 import { currentMonthKey, formatMonth, isMonthKey, type MonthKey } from "@/lib/month";
 import { requireViewer } from "@/lib/server/auth";
 import { getEmployee } from "@/lib/server/dal/employees";
@@ -15,7 +17,7 @@ export const metadata: Metadata = { title: "Write review" };
 
 export default function ReviewPage(props: PageProps<"/manager/review/[employeeId]">) {
   return (
-    <Suspense fallback={<div className="h-96 animate-pulse rounded-xl bg-slate-100" />}>
+    <Suspense fallback={<ReviewSkeleton />}>
       <ReviewEditor {...props} />
     </Suspense>
   );
@@ -47,9 +49,10 @@ async function ReviewEditor({ params, searchParams }: PageProps<"/manager/review
     <div className="space-y-6">
       <Link
         href={`/manager?month=${month}`}
-        className="text-sm text-slate-500 hover:text-slate-800"
+        className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800"
       >
         ← Back to team
+        <LinkPending />
       </Link>
 
       <div>
@@ -102,6 +105,44 @@ async function ReviewEditor({ params, searchParams }: PageProps<"/manager/review
               </div>
               <p className="mt-2 text-sm text-slate-600">{review.comment}</p>
             </article>
+          ))}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function ReviewSkeleton() {
+  return (
+    <div className="space-y-6" aria-busy="true">
+      <Skeleton className="h-4 w-28" />
+      <div className="space-y-2">
+        <Skeleton className="h-8 w-56" />
+        <Skeleton className="h-4 w-80" />
+      </div>
+      <div className="grid gap-6 lg:grid-cols-3">
+        <section className="space-y-6 rounded-xl border border-slate-200 bg-white p-6 lg:col-span-2">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="space-y-2">
+              <Skeleton className="h-5 w-32" />
+              <Skeleton className="h-4 w-64" />
+              <div className="grid grid-cols-5 gap-2 pt-1">
+                {[0, 1, 2, 3, 4].map((j) => (
+                  <Skeleton key={j} className="h-14 rounded-lg" />
+                ))}
+              </div>
+            </div>
+          ))}
+          <div className="space-y-2">
+            <Skeleton className="h-5 w-24" />
+            <Skeleton className="h-36 rounded-lg" />
+          </div>
+          <Skeleton className="h-10 w-36 rounded-lg" />
+        </section>
+        <aside className="space-y-3">
+          <Skeleton className="h-28 rounded-xl" />
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-24 rounded-xl" />
           ))}
         </aside>
       </div>

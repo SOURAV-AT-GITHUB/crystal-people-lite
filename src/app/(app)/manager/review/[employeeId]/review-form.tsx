@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useRef, useState, useTransition } from "react";
+import { Spinner } from "@/components/skeleton";
 import type { CoachResult } from "@/lib/coach";
 import { DIMENSIONS, type AiCheckStatus, type DimensionKey, type Scores } from "@/lib/domain";
 import {
@@ -11,7 +12,7 @@ import {
   type ReviewField,
 } from "@/lib/review-input";
 import { checkReviewAction, saveReviewAction, type SaveState } from "./actions";
-import { CoachPanel } from "./coach-panel";
+import { CoachChecking, CoachPanel } from "./coach-panel";
 
 const SCORE_LABELS = ["Poor", "Below expectations", "Meets expectations", "Strong", "Excellent"];
 
@@ -199,8 +200,12 @@ export function ReviewForm({ employeeId, month, initialScores, initialComment = 
         </div>
       </div>
 
-      {check && (
-        <CoachPanel result={check.result} stale={!checkedThisDraft} onQuoteClick={showQuote} />
+      {checking ? (
+        <CoachChecking />
+      ) : (
+        check && (
+          <CoachPanel result={check.result} stale={!checkedThisDraft} onQuoteClick={showQuote} />
+        )
       )}
 
       {error && (
@@ -213,10 +218,11 @@ export function ReviewForm({ employeeId, month, initialScores, initialComment = 
         <button
           type="submit"
           disabled={busy}
-          className={`rounded-lg px-5 py-2.5 font-medium text-white shadow-sm transition disabled:opacity-60 ${
+          className={`inline-flex items-center gap-2 rounded-lg px-5 py-2.5 font-medium text-white shadow-sm transition disabled:opacity-60 ${
             hasOpenIssues ? "bg-amber-600 hover:bg-amber-700" : "bg-sky-700 hover:bg-sky-800"
           }`}
         >
+          {busy && <Spinner />}
           {checking
             ? "Checking…"
             : saving

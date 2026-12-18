@@ -19,6 +19,8 @@ type Case = {
   comment: string;
   expect: IssueType[];
   avoid?: IssueType[];
+  /** The issue of this type should come with a suggested score and/or a sentence frame. */
+  suggest?: { type: IssueType; score?: boolean; sentence?: boolean };
 };
 
 const CASES: Case[] = [
@@ -28,6 +30,7 @@ const CASES: Case[] = [
     comment:
       "Ravi is a great team player and always helps everyone. Temperature logs were accurate and he was on time for every shift.",
     expect: ["mismatch"],
+    suggest: { type: "mismatch", score: true, sentence: true },
   },
   {
     name: "Attendance drop never mentioned",
@@ -35,6 +38,7 @@ const CASES: Case[] = [
     comment:
       "Temperature logs were accurate all month and he trained Aditya on the cold-room SOP, which the night shift appreciated.",
     expect: ["unexplained_score"],
+    suggest: { type: "unexplained_score", sentence: true },
   },
   {
     name: "Vague comment",
@@ -77,15 +81,25 @@ async function main() {
       comment: c.comment,
     });
     const types = result.issues.map((i) => i.type);
-    const missing = c.expect.filter((t) => !types.includes(t));
+    const missing: string[] = c.expect.filter((t) => !types.includes(t));
     const unwanted = (c.avoid ?? []).filter((t) => types.includes(t));
+    if (c.suggest) {
+      const issue = result.issues.find((i) => i.type === c.suggest!.type);
+      if (c.suggest.score && !issue?.suggestedScore)
+        missing.push(`${c.suggest.type} score suggestion`);
+      if (c.suggest.sentence && !issue?.addition) missing.push(`${c.suggest.type} sentence`);
+    }
     const ok = missing.length === 0 && unwanted.length === 0 && result.source === "ai";
     if (!ok) failures++;
 
     console.log(`${ok ? "✓" : "✗"} ${c.name} (${result.source}, ${Date.now() - started} ms)`);
     for (const d of result.dimensions)
       console.log(`    ${d.dimension}: ${d.stance}${d.quote ? ` — "${d.quote}"` : ""}`);
-    for (const i of result.issues) console.log(`    [${i.type}] ${i.message}`);
+    for (const i of result.issues) {
+      console.log(`    [${i.type}] ${i.message}`);
+      if (i.suggestedScore) console.log(`        → suggested score: ${i.suggestedScore}`);
+      if (i.addition) console.log(`        → add: ${i.addition}`);
+    }
     if (missing.length) console.log(`    missing: ${missing.join(", ")}`);
     if (unwanted.length) console.log(`    unexpected: ${unwanted.join(", ")}`);
     console.log();

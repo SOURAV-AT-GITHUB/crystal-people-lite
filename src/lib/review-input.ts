@@ -3,6 +3,7 @@
  * (server), so both enforce exactly the same rules.
  */
 import { z } from "zod";
+import { PLACEHOLDER } from "./coach";
 import { MAX_SCORE, MIN_SCORE } from "./domain";
 import { isMonthKey, type MonthKey } from "./month";
 
@@ -30,7 +31,8 @@ export const reviewInputSchema = z.object({
     .string()
     .trim()
     .min(COMMENT_MIN_LENGTH, `Write at least ${COMMENT_MIN_LENGTH} characters`)
-    .max(COMMENT_MAX_LENGTH, `Keep it under ${COMMENT_MAX_LENGTH} characters`),
+    .max(COMMENT_MAX_LENGTH, `Keep it under ${COMMENT_MAX_LENGTH} characters`)
+    .refine((text) => !PLACEHOLDER.test(text), "Fill in or remove the [bracketed] part"),
 });
 
 export type ReviewInput = z.infer<typeof reviewInputSchema>;
@@ -80,6 +82,8 @@ export const coachRecordSchema = z.object({
             dimension: dimensionKey.nullable(),
             quote: z.string().max(500),
             message: z.string().max(800),
+            suggestedScore: z.number().int().min(MIN_SCORE).max(MAX_SCORE).optional(),
+            addition: z.string().max(300).optional(),
           }),
         )
         .max(20),

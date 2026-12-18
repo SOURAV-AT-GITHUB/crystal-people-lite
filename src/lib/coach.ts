@@ -11,6 +11,10 @@ export type Issue = {
   dimension: DimensionKey | null;
   quote: string;
   message: string;
+  /** For a mismatch: the score the comment actually points to. */
+  suggestedScore?: number;
+  /** A sentence the manager could add, with [placeholders] for the facts only they know. */
+  addition?: string;
 };
 
 export type CoachResult = {
@@ -23,7 +27,14 @@ export type PastReview = { month: MonthKey; scores: Scores; comment: string };
 
 // What the AI is asked to return. Everything in it is checked against the comment before use.
 export type AiAnswer = {
-  dimensions: { dimension: DimensionKey; stance: Stance; quote: string }[];
+  dimensions: {
+    dimension: DimensionKey;
+    stance: Stance;
+    quote: string;
+    /** 1–5 for a contradiction, 0 otherwise. */
+    fitsScore?: number;
+    addSentence?: string;
+  }[];
   issues: { type: "vague" | "personality"; quote: string; suggestion: string }[];
 };
 
@@ -32,6 +43,17 @@ const COPY_THRESHOLD = 0.7;
 const MAX_AI_ISSUES = 3;
 
 const label = (key: DimensionKey) => DIMENSIONS.find((d) => d.key === key)!.label;
+
+// A [bracketed] gap the manager has to fill in, e.g. "[what happened at the audit]".
+export const PLACEHOLDER = /\[[^\[\]]{2,80}\]/;
+
+// The AI may only suggest a sentence frame: the facts stay as [placeholders] for the manager,
+// so it can never put invented events into a review. Anything else is dropped.
+export function cleanAddition(sentence: string) {
+  const text = sentence.trim().replace(/\s+/g, " ");
+  if (!text || text.length > 220 || !PLACEHOLDER.test(text)) return "";
+  return text;
+}
 
 export function normalize(text: string) {
   return text.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
@@ -228,18 +250,34 @@ export function checkWithAi(
     return { dimension: key, stance: found.stance, quote: quoteOk ? found.quote : "" };
   });
 
+  const aiFor = (key: DimensionKey) => answer.dimensions.find((d) => d.dimension === key);
+
   const mismatches: Issue[] = dimensions
     .filter((d) => d.stance === "contradicts")
-    .map((d) => ({
-      type: "mismatch",
-      dimension: d.dimension,
-      quote: d.quote,
-      message: `"${d.quote}" doesn't fit a ${label(d.dimension)} score of ${scores[d.dimension]}. Change the score or explain the gap.`,
-    }));
+    .map((d) => {
+      const current = scores[d.dimension];
+      const fits = aiFor(d.dimension)?.fitsScore ?? 0;
+      const suggestedScore = Number.isInteger(fits) && fits >= 1 && fits <= 5 && fits !== current;
+      const addition = cleanAddition(aiFor(d.dimension)?.addSentence ?? "");
+      return {
+        type: "mismatch",
+        dimension: d.dimension,
+        quote: d.quote,
+        message:
+          `"${d.quote}" doesn't fit a ${label(d.dimension)} score of ${current}.` +
+          (suggestedScore ? ` The comment reads more like a ${fits}.` : "") +
+          " Change the score or explain the gap.",
+        ...(suggestedScore && { suggestedScore: fits }),
+        ...(addition && { addition }),
+      };
+    });
 
   const unexplained = needsExplanation(scores, previous)
     .filter((key) => dimensions.find((d) => d.dimension === key)?.stance === "not_mentioned")
-    .map((key) => unexplainedIssue(key, scores, previous));
+    .map((key) => {
+      const addition = cleanAddition(aiFor(key)?.addSentence ?? "");
+      return { ...unexplainedIssue(key, scores, previous), ...(addition && { addition }) };
+    });
 
   // A phrase already shown as a mismatch is not repeated as a wording issue.
   const wording: Issue[] = flagged

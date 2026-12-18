@@ -53,3 +53,14 @@ describe("reviewFieldErrors", () => {
     });
   });
 });
+
+describe("comment placeholders", () => {
+  it("rejects a comment that still has a [gap] from a suggestion", () => {
+    const comment = "Teamwork was below expectations because [what happened with the team].";
+    const parsed = reviewInputSchema.safeParse({ ...valid, comment });
+    expect(parsed.success).toBe(false);
+    expect(reviewFieldErrors(parsed.error!.issues).comment).toBe(
+      "Fill in or remove the [bracketed] part",
+    );
+  });
+});

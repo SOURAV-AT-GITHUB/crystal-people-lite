@@ -2,7 +2,7 @@
 
 import { startTransition, useActionState, useRef, useState, useTransition } from "react";
 import { Spinner } from "@/components/skeleton";
-import type { CoachResult } from "@/lib/coach";
+import { PLACEHOLDER, type CoachResult } from "@/lib/coach";
 import { DIMENSIONS, type AiCheckStatus, type DimensionKey, type Scores } from "@/lib/domain";
 import {
   COMMENT_MAX_LENGTH,
@@ -62,8 +62,11 @@ export function ReviewForm({ employeeId, month, initialScores, initialComment = 
     ...checkError.fieldErrors,
     ...(showDraftErrors ? draftErrors : {}),
   };
+  const onlyComment = Object.keys(draftErrors).length === 1 && draftErrors.comment;
   const error = showDraftErrors
-    ? `Fill in all three scores and a comment of at least ${COMMENT_MIN_LENGTH} characters.`
+    ? onlyComment
+      ? `Comment: ${draftErrors.comment}.`
+      : `Fill in all three scores and a comment of at least ${COMMENT_MIN_LENGTH} characters.`
     : (checkError.error ?? state.error);
 
   // Returns true when the form is complete; otherwise shows the errors and focuses the first gap.
@@ -115,6 +118,21 @@ export function ReviewForm({ employeeId, month, initialScores, initialComment = 
     } else {
       runCheck(true);
     }
+  }
+
+  // Appends a suggested sentence and selects its first [gap], so the manager can type over it.
+  function addSentence(sentence: string) {
+    const base = comment.trimEnd();
+    const next = base ? `${base} ${sentence}` : sentence;
+    setComment(next);
+    requestAnimationFrame(() => {
+      const box = textRef.current;
+      const gap = PLACEHOLDER.exec(next.slice(base.length));
+      if (!box || !gap) return;
+      const start = base.length + gap.index;
+      box.focus();
+      box.setSelectionRange(start, start + gap[0].length);
+    });
   }
 
   function showQuote(quote: string) {
@@ -204,7 +222,15 @@ export function ReviewForm({ employeeId, month, initialScores, initialComment = 
         <CoachChecking />
       ) : (
         check && (
-          <CoachPanel result={check.result} stale={!checkedThisDraft} onQuoteClick={showQuote} />
+          <CoachPanel
+            result={check.result}
+            stale={!checkedThisDraft}
+            scores={scores}
+            comment={comment}
+            onQuoteClick={showQuote}
+            onSetScore={(key, value) => setScores((s) => ({ ...s, [key]: value }))}
+            onAddSentence={addSentence}
+          />
         )
       )}
 

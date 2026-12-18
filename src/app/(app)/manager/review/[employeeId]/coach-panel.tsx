@@ -1,6 +1,8 @@
 import { Skeleton, Spinner } from "@/components/skeleton";
 import type { CoachResult, IssueType, Stance } from "@/lib/coach";
-import { DIMENSIONS } from "@/lib/domain";
+import { DIMENSIONS, type DimensionKey, type Scores } from "@/lib/domain";
+
+const dimensionLabel = (key: DimensionKey) => DIMENSIONS.find((d) => d.key === key)?.label ?? key;
 
 const STANCE: Record<Stance, { text: string; className: string; icon: string }> = {
   supports: {
@@ -32,10 +34,22 @@ const ISSUE_LABEL: Record<IssueType, string> = {
 type Props = {
   result: CoachResult;
   stale: boolean;
+  scores: Partial<Scores>;
+  comment: string;
   onQuoteClick: (quote: string) => void;
+  onSetScore: (dimension: DimensionKey, value: number) => void;
+  onAddSentence: (sentence: string) => void;
 };
 
-export function CoachPanel({ result, stale, onQuoteClick }: Props) {
+export function CoachPanel({
+  result,
+  stale,
+  scores,
+  comment,
+  onQuoteClick,
+  onSetScore,
+  onAddSentence,
+}: Props) {
   const clean = result.issues.length === 0;
 
   return (
@@ -82,15 +96,46 @@ export function CoachPanel({ result, stale, onQuoteClick }: Props) {
                 {ISSUE_LABEL[issue.type]}
               </p>
               <p className="mt-0.5 text-slate-700">{issue.message}</p>
-              {issue.quote && (
-                <button
-                  type="button"
-                  onClick={() => onQuoteClick(issue.quote)}
-                  className="mt-1 text-xs text-sky-700 hover:underline"
-                >
-                  Show in comment
-                </button>
+              {issue.addition && (
+                <p className="mt-2 rounded-md bg-sky-50 px-2.5 py-1.5 text-slate-700 italic ring-1 ring-sky-100">
+                  {issue.addition}
+                </p>
               )}
+              <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                {issue.quote && (
+                  <button
+                    type="button"
+                    onClick={() => onQuoteClick(issue.quote)}
+                    className="text-sky-700 hover:underline"
+                  >
+                    Show in comment
+                  </button>
+                )}
+                {issue.dimension && issue.suggestedScore && (
+                  <button
+                    type="button"
+                    disabled={scores[issue.dimension] === issue.suggestedScore}
+                    onClick={() => onSetScore(issue.dimension!, issue.suggestedScore!)}
+                    className="font-medium text-sky-700 hover:underline disabled:text-slate-400 disabled:no-underline"
+                  >
+                    {scores[issue.dimension] === issue.suggestedScore
+                      ? `Score set to ${issue.suggestedScore}`
+                      : `Change ${dimensionLabel(issue.dimension)} to ${issue.suggestedScore}`}
+                  </button>
+                )}
+                {issue.addition && (
+                  <button
+                    type="button"
+                    disabled={comment.includes(issue.addition)}
+                    onClick={() => onAddSentence(issue.addition!)}
+                    className="font-medium text-sky-700 hover:underline disabled:text-slate-400 disabled:no-underline"
+                  >
+                    {comment.includes(issue.addition)
+                      ? "Added: fill in the [brackets]"
+                      : "Add this sentence to the comment"}
+                  </button>
+                )}
+              </div>
             </li>
           ))}
         </ul>

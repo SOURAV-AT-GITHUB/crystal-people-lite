@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   checkWithAi,
+  cleanAddition,
   checkWithRules,
   needsExplanation,
   quoteIsIn,
@@ -166,5 +167,76 @@ describe("checkWithAi", () => {
       history,
     );
     expect(result.issues).toEqual([]);
+  });
+});
+
+describe("suggestions", () => {
+  const comment = "Ravi is a great team player and always helps everyone. Good month overall.";
+  const scores = { outputQuality: 4, attendance: 3, teamwork: 2 };
+  const contradiction = (fitsScore: number, addSentence: string): AiAnswer => ({
+    dimensions: [
+      {
+        dimension: "teamwork",
+        stance: "contradicts",
+        quote: "a great team player",
+        fitsScore,
+        addSentence,
+      },
+    ],
+    issues: [],
+  });
+  const mismatchOf = (answer: AiAnswer) =>
+    checkWithAi(answer, scores, comment, history).issues.find((i) => i.type === "mismatch")!;
+
+  it("offers the score the comment points to and a sentence frame", () => {
+    const issue = mismatchOf(
+      contradiction(4, "Teamwork was below expectations because [what happened with the team]."),
+    );
+    expect(issue.suggestedScore).toBe(4);
+    expect(issue.message).toContain("reads more like a 4");
+    expect(issue.addition).toBe(
+      "Teamwork was below expectations because [what happened with the team].",
+    );
+  });
+
+  it("drops a suggested score that is the same as the current one or out of range", () => {
+    expect(mismatchOf(contradiction(2, "")).suggestedScore).toBeUndefined();
+    expect(mismatchOf(contradiction(7, "")).suggestedScore).toBeUndefined();
+    expect(mismatchOf(contradiction(0, "")).message).not.toContain("reads more like");
+  });
+
+  it("drops a sentence that states facts instead of leaving [gaps]", () => {
+    const issue = mismatchOf(contradiction(4, "Ravi argued with dispatch twice in March."));
+    expect(issue.addition).toBeUndefined();
+  });
+
+  it("attaches a sentence frame to an unexplained score", () => {
+    const answer: AiAnswer = {
+      dimensions: [
+        {
+          dimension: "attendance",
+          stance: "not_mentioned",
+          quote: "",
+          addSentence: "Attendance dropped because of [number] late starts.",
+        },
+      ],
+      issues: [],
+    };
+    const result = checkWithAi(
+      answer,
+      { outputQuality: 4, attendance: 2, teamwork: 4 },
+      comment,
+      history,
+    );
+    const unexplained = result.issues.find((i) => i.type === "unexplained_score");
+    expect(unexplained?.addition).toBe("Attendance dropped because of [number] late starts.");
+  });
+
+  it("cleanAddition needs a [placeholder]", () => {
+    expect(cleanAddition("  Output slipped at [which audit].  ")).toBe(
+      "Output slipped at [which audit].",
+    );
+    expect(cleanAddition("Output slipped at the March audit.")).toBe("");
+    expect(cleanAddition("")).toBe("");
   });
 });

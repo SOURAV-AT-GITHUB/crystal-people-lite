@@ -16,6 +16,9 @@ const answerSchema = z.object({
       dimension: z.enum(keys),
       stance: z.enum(["supports", "contradicts", "not_mentioned"]),
       quote: z.string(),
+      // Kept loose on purpose: checkWithAi only uses a whole number 1–5 and a short sentence.
+      fitsScore: z.number(),
+      addSentence: z.string(),
     }),
   ),
   issues: z.array(
@@ -37,11 +40,13 @@ const jsonSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["dimension", "stance", "quote"],
+        required: ["dimension", "stance", "quote", "fitsScore", "addSentence"],
         properties: {
           dimension: { type: "string", enum: keys },
           stance: { type: "string", enum: ["supports", "contradicts", "not_mentioned"] },
           quote: { type: "string" },
+          fitsScore: { type: "integer" },
+          addSentence: { type: "string" },
         },
       },
     },
@@ -71,6 +76,8 @@ Scores: 1 poor, 2 below expectations, 3 meets expectations, 4 strong, 5 excellen
    - "contradicts": the comment clearly says the opposite of the score (praise next to 1-2, criticism next to 5).
    - "not_mentioned": the comment says nothing about this area.
    "quote" must be copied exactly from the comment, a few words long. Use "" for not_mentioned.
+   "fitsScore": only for "contradicts", the score from 1 to 5 that the comment's evidence points to. Otherwise 0.
+   "addSentence": only for "contradicts" or "not_mentioned", one sentence (under 25 words) the manager could add to explain the score they gave. You do not know what happened, so put every fact the manager must supply in [square brackets], e.g. "Attendance dropped to 2 because of [number] unplanned absences in [which weeks]." Never invent events, numbers or names. Otherwise "".
 2. List wording issues only when they are clear, at most 3:
    - "vague": generic praise or criticism with no behaviour or example ("good month", "needs to be more proactive").
    - "personality": labels about character instead of observable behaviour ("lazy", "bad attitude").

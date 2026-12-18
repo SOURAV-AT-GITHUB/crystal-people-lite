@@ -25,6 +25,7 @@ const STANCE: Record<Stance, { text: string; className: string; icon: string }> 
 const ISSUE_LABEL: Record<IssueType, string> = {
   mismatch: "Score and comment disagree",
   unexplained_score: "No reason given",
+  follow_up: "Last month's request not followed up",
   vague: "Vague",
   personality: "About the person, not the work",
   copy_paste: "Looks copied",
@@ -81,6 +82,28 @@ export function CoachPanel({
               </li>
             );
           })}
+        </ul>
+      )}
+
+      {result.followUps.some((f) => f.addressed) && (
+        <ul className="mt-3 space-y-1 text-sm">
+          {result.followUps
+            .filter((f) => f.addressed)
+            .map((f) => (
+              <li key={f.ask} className="flex gap-2 text-slate-700">
+                <span className="text-emerald-600">✓</span>
+                <span>
+                  Follows up on <span className="italic">“{f.ask}”</span>
+                  <button
+                    type="button"
+                    onClick={() => onQuoteClick(f.quote)}
+                    className="ml-2 text-xs text-sky-700 hover:underline"
+                  >
+                    Show in comment
+                  </button>
+                </span>
+              </li>
+            ))}
         </ul>
       )}
 

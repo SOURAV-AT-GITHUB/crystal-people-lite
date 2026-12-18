@@ -3,11 +3,17 @@ import { Suspense } from "react";
 import { Change, ScoreBadge } from "@/components/score";
 import { Skeleton, StatCardsSkeleton } from "@/components/skeleton";
 import { averageScore, DIMENSIONS, type Review } from "@/lib/domain";
+import type { FollowUp } from "@/lib/coach";
 import { readStoredSteps, type GrowthSteps as Steps } from "@/lib/growth";
 import { formatMonth } from "@/lib/month";
+import { readFollowUps } from "@/lib/review-input";
 import { requireViewer } from "@/lib/server/auth";
 import { getEmployee } from "@/lib/server/dal/employees";
-import { listReviewsForEmployee, listStoredGrowthSteps } from "@/lib/server/dal/reviews";
+import {
+  listReviewsForEmployee,
+  listStoredChecks,
+  listStoredGrowthSteps,
+} from "@/lib/server/dal/reviews";
 import { summarize } from "@/lib/stats";
 import { GrowthSteps } from "./growth-steps";
 import { ScoreChart } from "./score-chart";
@@ -24,10 +30,11 @@ export default function EmployeePage() {
 
 async function MyReviews() {
   const viewer = await requireViewer("employee");
-  const [me, reviews, stored] = await Promise.all([
+  const [me, reviews, stored, checks] = await Promise.all([
     getEmployee(viewer, viewer.employeeId),
     listReviewsForEmployee(viewer, viewer.employeeId),
     listStoredGrowthSteps(viewer, viewer.employeeId),
+    listStoredChecks(viewer, viewer.employeeId),
   ]);
   const summary = summarize(reviews);
   const firstName = me.name.split(" ")[0];
@@ -108,6 +115,7 @@ async function MyReviews() {
               review={review}
               previous={reviews[i + 1]}
               steps={readStoredSteps(stored[review.id])}
+              followUps={readFollowUps(checks[review.id])}
               autoSteps={i === 0}
             />
           ))}
@@ -121,11 +129,13 @@ function TimelineItem({
   review,
   previous,
   steps,
+  followUps,
   autoSteps,
 }: {
   review: Review;
   previous?: Review;
   steps: Steps | null;
+  followUps: FollowUp[];
   autoSteps: boolean;
 }) {
   const avg = averageScore(review.scores);
@@ -165,6 +175,29 @@ function TimelineItem({
         <blockquote className="mt-4 border-l-2 border-sky-200 pl-3 text-slate-700">
           {review.comment}
         </blockquote>
+
+        {followUps.length > 0 && (
+          <div className="mt-4 rounded-lg bg-slate-50 px-3 py-2.5 text-sm">
+            <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">
+              Following up on {formatMonth(followUps[0].month)}
+            </p>
+            <ul className="mt-1.5 space-y-1.5">
+              {followUps.map((f) => (
+                <li key={f.ask} className="flex gap-2">
+                  <span className={f.addressed ? "text-emerald-600" : "text-slate-400"}>
+                    {f.addressed ? "✓" : "–"}
+                  </span>
+                  <span className="text-slate-700">
+                    {f.ask}
+                    <span className="block text-xs text-slate-500">
+                      {f.addressed ? <>“{f.quote}”</> : "Not mentioned in this review"}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <GrowthSteps reviewId={review.id} initial={steps} auto={autoSteps} />
       </article>

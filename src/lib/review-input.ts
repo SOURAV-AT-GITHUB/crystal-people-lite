@@ -52,6 +52,22 @@ export function reviewFieldErrors(issues: { path: PropertyKey[]; message: string
 
 const dimensionKey = z.enum(["outputQuality", "attendance", "teamwork"]);
 
+const followUpSchema = z.object({
+  ask: z.string().max(500),
+  month: z
+    .string()
+    .refine(isMonthKey)
+    .transform((m) => m as MonthKey),
+  addressed: z.boolean(),
+  quote: z.string().max(500),
+});
+
+/** Follow-ups saved with a review's check (ai_check.followUps), or [] if there are none. */
+export function readFollowUps(storedCheck: unknown) {
+  const parsed = z.object({ followUps: z.array(followUpSchema) }).safeParse(storedCheck);
+  return parsed.success ? parsed.data.followUps : [];
+}
+
 // What the Review Coach showed the manager and what they did about it. Saved with the review.
 export const coachRecordSchema = z.object({
   status: z.enum(["passed", "edited_after_flags", "overridden", "unavailable"]),
@@ -68,12 +84,14 @@ export const coachRecordSchema = z.object({
           }),
         )
         .max(3),
+      followUps: z.array(followUpSchema).max(10).default([]),
       issues: z
         .array(
           z.object({
             type: z.enum([
               "mismatch",
               "unexplained_score",
+              "follow_up",
               "vague",
               "personality",
               "copy_paste",

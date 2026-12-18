@@ -1,10 +1,17 @@
 import { DIMENSIONS, type DimensionKey, type Scores } from "./domain";
 import { formatMonth, type MonthKey } from "./month";
+import { findAsks } from "./stats";
 
 export type Stance = "supports" | "contradicts" | "not_mentioned";
 
 export type IssueType =
-  "mismatch" | "unexplained_score" | "vague" | "personality" | "copy_paste" | "too_short";
+  | "mismatch"
+  | "unexplained_score"
+  | "follow_up"
+  | "vague"
+  | "personality"
+  | "copy_paste"
+  | "too_short";
 
 export type Issue = {
   type: IssueType;
@@ -17,9 +24,13 @@ export type Issue = {
   addition?: string;
 };
 
+/** One request from the last review and whether the new comment says what came of it. */
+export type FollowUp = { ask: string; month: MonthKey; addressed: boolean; quote: string };
+
 export type CoachResult = {
   source: "ai" | "rules";
   dimensions: { dimension: DimensionKey; stance: Stance; quote: string }[];
+  followUps: FollowUp[];
   issues: Issue[];
 };
 
@@ -36,7 +47,32 @@ export type AiAnswer = {
     addSentence?: string;
   }[];
   issues: { type: "vague" | "personality"; quote: string; suggestion: string }[];
+  /** "ask" is the 1-based number of a request from lastAsks(). */
+  followUps?: { ask: number; addressed: boolean; quote: string }[];
 };
+
+// Requests the manager made in the last review, e.g. "Agree the loading sequence with dispatch".
+export function lastAsks(history: PastReview[]) {
+  const last = history[0];
+  return last ? { month: last.month, asks: findAsks(last.comment) } : null;
+}
+
+// Keep a follow-up only if it names a real request, and an "addressed" claim only if its quote is
+// in the new comment. An "addressed" claim with a made-up quote is dropped rather than flagged.
+function verifyFollowUps(answer: AiAnswer, comment: string, history: PastReview[]): FollowUp[] {
+  const last = lastAsks(history);
+  if (!last) return [];
+  const result: FollowUp[] = [];
+  for (const f of answer.followUps ?? []) {
+    const ask = last.asks[f.ask - 1];
+    if (!ask || result.some((r) => r.ask === ask)) continue;
+    if (!f.addressed) result.push({ ask, month: last.month, addressed: false, quote: "" });
+    else if (quoteIsIn(comment, f.quote)) {
+      result.push({ ask, month: last.month, addressed: true, quote: f.quote });
+    }
+  }
+  return result;
+}
 
 const MIN_WORDS = 15;
 const COPY_THRESHOLD = 0.7;
@@ -215,6 +251,7 @@ export function checkWithRules(
   return {
     source: "rules",
     dimensions: [],
+    followUps: [],
     issues: [...unexplained, ...basicIssues(comment, history)],
   };
 }
@@ -279,6 +316,16 @@ export function checkWithAi(
       return { ...unexplainedIssue(key, scores, previous), ...(addition && { addition }) };
     });
 
+  const followUps = verifyFollowUps(answer, comment, history);
+  const followUpIssues: Issue[] = followUps
+    .filter((f) => !f.addressed)
+    .map((f) => ({
+      type: "follow_up",
+      dimension: null,
+      quote: "",
+      message: `In ${formatMonth(f.month)} you asked: "${f.ask}" This review doesn't say whether it happened.`,
+    }));
+
   // A phrase already shown as a mismatch is not repeated as a wording issue.
   const wording: Issue[] = flagged
     .filter((i) => !mismatches.some((m) => overlaps(m.quote, i.quote)))
@@ -296,6 +343,13 @@ export function checkWithAi(
   return {
     source: "ai",
     dimensions,
-    issues: [...mismatches, ...unexplained, ...wording, ...basicIssues(comment, history)],
+    followUps,
+    issues: [
+      ...mismatches,
+      ...unexplained,
+      ...followUpIssues,
+      ...wording,
+      ...basicIssues(comment, history),
+    ],
   };
 }

@@ -147,6 +147,21 @@ export async function listStoredGrowthSteps(
   return Object.fromEntries(data.map((r) => [r.id, r.ai_growth_steps]));
 }
 
+/** The saved Review Coach result per review id, for showing follow-ups in the timeline. */
+export async function listStoredChecks(
+  viewer: Viewer,
+  employeeId: string,
+): Promise<Record<string, unknown>> {
+  await assertCanViewEmployee(viewer, employeeId);
+  const { data, error } = await getSupabase()
+    .from("reviews")
+    .select("id, ai_check")
+    .eq("employee_id", employeeId)
+    .not("ai_check", "is", null);
+  if (error) throw databaseError("listStoredChecks", error);
+  return Object.fromEntries(data.map((r) => [r.id, r.ai_check]));
+}
+
 /** One review plus its cached Growth Steps, if the viewer may see it. */
 export async function getReviewForGrowth(viewer: Viewer, reviewId: string) {
   const { data, error } = await getSupabase()

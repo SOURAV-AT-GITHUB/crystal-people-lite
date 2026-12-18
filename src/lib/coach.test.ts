@@ -240,3 +240,66 @@ describe("suggestions", () => {
     expect(cleanAddition("")).toBe("");
   });
 });
+
+describe("follow-ups on last month's requests", () => {
+  const withAsks: PastReview[] = [
+    {
+      month: "2026-11",
+      scores: { outputQuality: 4, attendance: 4, teamwork: 2 },
+      comment:
+        "Output stayed accurate. He needs to raise issues with the supervisor instead of arguing on the floor. For next month: agree the loading sequence with dispatch at the start of each shift.",
+    },
+  ];
+  const comment =
+    "Agreed the loading sequence with dispatch every morning and loading went smoothly. Picking accuracy was high.";
+  const scores = { outputQuality: 4, attendance: 4, teamwork: 4 };
+  const run = (followUps: AiAnswer["followUps"]) =>
+    checkWithAi({ dimensions: [], issues: [], followUps }, scores, comment, withAsks);
+
+  it("keeps a verified follow-up and flags a request the comment skips", () => {
+    const result = run([
+      { ask: 1, addressed: false, quote: "" },
+      { ask: 2, addressed: true, quote: "Agreed the loading sequence with dispatch" },
+    ]);
+    expect(result.followUps).toEqual([
+      {
+        ask: "He needs to raise issues with the supervisor instead of arguing on the floor.",
+        month: "2026-11",
+        addressed: false,
+        quote: "",
+      },
+      {
+        ask: "Agree the loading sequence with dispatch at the start of each shift.",
+        month: "2026-11",
+        addressed: true,
+        quote: "Agreed the loading sequence with dispatch",
+      },
+    ]);
+    const flagged = result.issues.filter((i) => i.type === "follow_up");
+    expect(flagged).toHaveLength(1);
+    expect(flagged[0].message).toContain("In November 2026 you asked");
+  });
+
+  it("drops an 'addressed' claim with a made-up quote, unknown numbers and duplicates", () => {
+    const result = run([
+      { ask: 2, addressed: true, quote: "sequence agreed on day one" },
+      { ask: 9, addressed: false, quote: "" },
+      { ask: 1, addressed: false, quote: "" },
+      { ask: 1, addressed: false, quote: "" },
+    ]);
+    expect(result.followUps.map((f) => f.ask)).toEqual([
+      "He needs to raise issues with the supervisor instead of arguing on the floor.",
+    ]);
+    expect(result.issues.filter((i) => i.type === "follow_up")).toHaveLength(1);
+  });
+
+  it("does nothing without a previous review", () => {
+    const result = checkWithAi(
+      { dimensions: [], issues: [], followUps: [{ ask: 1, addressed: false, quote: "" }] },
+      scores,
+      comment,
+      [],
+    );
+    expect(result.followUps).toEqual([]);
+  });
+});

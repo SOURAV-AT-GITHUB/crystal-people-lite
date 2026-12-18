@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { CoachResult } from "@/lib/coach";
 import { reviewFieldErrors, reviewInputSchema, type ReviewFieldErrors } from "@/lib/review-input";
@@ -77,5 +78,8 @@ export async function saveReviewAction(_prev: SaveState, formData: FormData): Pr
     throw err;
   }
 
+  // Saving changes the dashboard, this review page and the employee's view. Without this the
+  // browser reuses its cached copy of those pages and shows the old review until a reload.
+  revalidatePath("/(app)", "layout");
   redirect(`/manager?month=${parsed.data.month}&saved=${encodeURIComponent(name)}`);
 }

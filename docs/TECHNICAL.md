@@ -29,19 +29,28 @@ One review per employee per month is enforced by a unique constraint; scores are
 
 ## How the AI is used
 
-**1. Review Coach (manager, before submit).** Plain code first works out what can be computed: score changes since last month, which scores need a reason (1–2, 5, or a jump of 2+), near-copies of earlier comments (word-pair similarity) and too-short comments. The AI then reads the comment against the scores and returns strict JSON: for each dimension _supports / contradicts / not mentioned_ with a quote, plus vague or personality-based phrases. The server **keeps an AI claim only if its quote is really in the comment**, then combines it with the plain-code findings. The manager sees chips per dimension and a list of issues; clicking one selects the phrase in the text box. The review is never blocked: "Submit anyway" always works, and what happened (`passed`, `edited_after_flags`, `overridden`, `unavailable`) is stored, so the coach's effect can be measured.
+**1. Review Coach (manager, before submit).** Plain code first works out what can be computed: score changes, which scores need a reason (1–2, 5, or a jump of 2+), near-copies of earlier comments and too-short comments. One AI call then returns strict JSON:
 
-**2. Growth Steps (employee).** Turns a comment into up to 3 next-month actions, each with the exact words it came from (unverified steps are dropped). If the comment is too vague, it returns questions to ask the manager instead. Results are cached on the review and cleared when the review changes. The latest review loads automatically; older ones on request, to stay within free quotas.
+- for each area, whether the comment _supports_, _contradicts_ or _doesn't mention_ the score, with a quote;
+- for a contradiction, the score the comment points to and a sentence frame to explain the gap, with the facts left as `[placeholders]` for the manager;
+- vague or personality-based phrases;
+- for each request in the previous review ("for next month: agree the loading sequence"), whether the new comment says what came of it.
 
-**Reliability.** One small client calls any OpenAI-compatible `/chat/completions` endpoint with a strict JSON schema and validates the answer with Zod. Gemini is tried first and Groq second, each with a timeout. If both fail, the coach falls back to the plain-code checks and says so, and Growth Steps are hidden. Comment text is wrapped in tags and treated as data in the prompt, and output must match a fixed schema.
+The server **keeps an AI claim only if its quote is really in the comment**, drops suggested sentences without placeholders (so no invented events reach a review) and refuses to save a comment with an unfilled `[placeholder]`. The manager can apply a suggested score in one click. Saving is never blocked: what happened (`passed`, `edited_after_flags`, `overridden`, `unavailable`) is stored, and the dashboard shows those counts per month, so the coach's effect is measured, not claimed.
 
-**Not AI on purpose.** Trend summaries, "needs attention" flags and last month's asks are plain code: they are numbers or simple text patterns, and AI would only add the risk of being wrong.
+**2. Scoring consistency (manager dashboard, on demand).** One call reads the month's reviews and points out the same score for clearly different evidence, different scores for similar evidence, and halo scores. The AI sees refs (E1, E2…), roles, scores and comments, never names; each case is re-checked against the real scores and quotes before it is shown.
+
+**3. Growth Steps (employee).** Turns a comment into up to 3 next-month actions, each tied to the exact words it came from, or questions to ask the manager when the comment is too vague. Cached on the review; the employee timeline also shows which of last month's requests were followed up.
+
+**Reliability.** One small client calls any OpenAI-compatible `/chat/completions` endpoint with a strict JSON schema and Zod validation: Gemini first, Groq second, each with a timeout, then plain-code checks. Comments are wrapped in tags and treated as data in the prompt.
+
+**Not AI on purpose.** Trends, "needs attention", last month's requests and the coach's impact are plain code: they are numbers or simple text patterns.
 
 ## Testing
 
-- 50 unit tests (Vitest) for months, validation, stats, coach checks, quote verification, session tokens and the AI client's fallback logic.
+- 67 unit tests (Vitest): months, validation, stats, coach checks, quote and placeholder verification, follow-ups, consistency checks, session tokens, the AI client's fallback.
 - `npm run check` (lint, typecheck, format, tests) and a production build run in GitHub Actions.
-- Scripts against the live services: `db:check`, `dal:smoke`, `ai:check`.
+- Against live services: `db:check`, `dal:smoke`, `ai:check`, and `ai:eval`, which runs fixed cases (including a planted inconsistency) through the real AI.
 
 ## Running locally
 

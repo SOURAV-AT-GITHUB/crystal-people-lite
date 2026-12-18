@@ -6,7 +6,8 @@ Monthly performance check-ins for a team of 20, built for the Crystal Group hiri
 
 - **Managers** score each team member 1–5 on Output Quality, Attendance and Teamwork, and write a comment.
 - **Employees** see their score history, a trend chart and every comment in a timeline.
-- **AI Review Coach** checks a review _before_ it is saved: does the comment back up the scores? Is anything vague, copied from last month, or about the person rather than the work? The manager always has the final say.
+- **AI Review Coach** checks a review _before_ it is saved: does the comment back up the scores? Did it follow up on last month's requests? Is anything vague, copied, or about the person rather than the work? It suggests a fitting score and a sentence to fill in; the manager always has the final say.
+- **Scoring consistency** compares a month's reviews across the team: the same score for different evidence, or different scores for the same evidence.
 - **Growth Steps** turn a manager's comment into 2–3 concrete things the employee can do next month, each tied to the exact words it came from.
 
 See [docs/TECHNICAL.md](docs/TECHNICAL.md) for the one-page technical overview and [docs/NOTE.md](docs/NOTE.md) for why the AI is used this way.
@@ -69,6 +70,7 @@ Sign in as `anita`, open **Ravi Kumar** for the current month and try:
 | `npm run seed`      | Load demo data                                                 |
 | `npm run dal:smoke` | Read-only checks of the data layer and its access rules        |
 | `npm run ai:check`  | Check AI keys and models                                       |
+| `npm run ai:eval`   | Run fixed test cases through the real AI                       |
 
 ## Project structure
 

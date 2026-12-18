@@ -7,10 +7,12 @@ import { Skeleton, StatCardsSkeleton, TableSkeleton } from "@/components/skeleto
 import { averageScore, DIMENSIONS, type Review } from "@/lib/domain";
 import { addMonths, currentMonthKey, formatMonth, isMonthKey, type MonthKey } from "@/lib/month";
 import { requireViewer } from "@/lib/server/auth";
+import { MIN_REVIEWS_TO_COMPARE } from "@/lib/server/consistency";
 import { listTeam } from "@/lib/server/dal/employees";
 import { listTeamReviewsBetween } from "@/lib/server/dal/reviews";
 import { needsAttention } from "@/lib/stats";
 import { CoachImpact } from "./coach-impact";
+import { ConsistencyCheck } from "./consistency-check";
 import { MonthBody, MonthSwitcher, MonthTransition } from "./month-nav";
 
 export const metadata: Metadata = { title: "Team check-ins" };
@@ -85,6 +87,10 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/manager">, "searchPa
             </div>
 
             {reviews.length > 0 && <CoachImpact reviews={reviews} />}
+
+            {reviews.length >= MIN_REVIEWS_TO_COMPARE && (
+              <ConsistencyCheck key={month} month={month} monthLabel={formatMonth(month)} />
+            )}
 
             {flagged.length > 0 && (
               <section className="rounded-xl border border-amber-200 bg-amber-50/50 p-4">

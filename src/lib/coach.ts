@@ -197,6 +197,13 @@ export function checkWithRules(
   };
 }
 
+// Two quotes point at the same words when one contains the other.
+function overlaps(a: string, b: string) {
+  const x = normalize(a);
+  const y = normalize(b);
+  return x.length > 0 && y.length > 0 && (x.includes(y) || y.includes(x));
+}
+
 export function checkWithAi(
   answer: AiAnswer,
   scores: Scores,
@@ -204,14 +211,19 @@ export function checkWithAi(
   history: PastReview[],
 ): CoachResult {
   const previous = history[0]?.scores;
+  const flagged = answer.issues.filter((i) => quoteIsIn(comment, i.quote));
+  const vagueQuotes = flagged.filter((i) => i.type === "vague").map((i) => i.quote);
 
   const dimensions = DIMENSIONS.map(({ key }) => {
+    const none = { dimension: key, stance: "not_mentioned" as Stance, quote: "" };
     const found = answer.dimensions.find((d) => d.dimension === key);
-    if (!found) return { dimension: key, stance: "not_mentioned" as Stance, quote: "" };
+    if (!found) return none;
     const quoteOk = quoteIsIn(comment, found.quote);
     // A contradiction or support claim has to point at real words in the comment.
-    if (found.stance !== "not_mentioned" && !quoteOk) {
-      return { dimension: key, stance: "not_mentioned" as Stance, quote: "" };
+    if (found.stance !== "not_mentioned" && !quoteOk) return none;
+    // A phrase the AI itself calls vague ("good month") is not evidence for a score.
+    if (found.stance === "supports" && vagueQuotes.some((q) => overlaps(q, found.quote))) {
+      return none;
     }
     return { dimension: key, stance: found.stance, quote: quoteOk ? found.quote : "" };
   });
@@ -229,8 +241,9 @@ export function checkWithAi(
     .filter((key) => dimensions.find((d) => d.dimension === key)?.stance === "not_mentioned")
     .map((key) => unexplainedIssue(key, scores, previous));
 
-  const wording: Issue[] = answer.issues
-    .filter((i) => quoteIsIn(comment, i.quote))
+  // A phrase already shown as a mismatch is not repeated as a wording issue.
+  const wording: Issue[] = flagged
+    .filter((i) => !mismatches.some((m) => overlaps(m.quote, i.quote)))
     .slice(0, MAX_AI_ISSUES)
     .map((i) => ({
       type: i.type,

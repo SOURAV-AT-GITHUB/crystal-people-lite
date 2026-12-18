@@ -127,6 +127,27 @@ describe("checkWithAi", () => {
     expect(result.dimensions.find((d) => d.dimension === "teamwork")?.stance).toBe("not_mentioned");
   });
 
+  it("does not repeat a mismatch phrase as a personality issue", () => {
+    const answer: AiAnswer = {
+      dimensions: [{ dimension: "teamwork", stance: "contradicts", quote: "a great team player" }],
+      issues: [{ type: "personality", quote: "Ravi is a great team player", suggestion: "" }],
+    };
+    const types = checkWithAi(answer, scores, comment, history).issues.map((i) => i.type);
+    expect(types).toContain("mismatch");
+    expect(types).not.toContain("personality");
+  });
+
+  it("does not count a vague phrase as evidence for a score", () => {
+    const answer: AiAnswer = {
+      dimensions: [{ dimension: "outputQuality", stance: "supports", quote: "Good month" }],
+      issues: [{ type: "vague", quote: "Good month overall", suggestion: "" }],
+    };
+    const result = checkWithAi(answer, scores, comment, history);
+    const output = result.dimensions.find((d) => d.dimension === "outputQuality");
+    expect(output?.stance).toBe("not_mentioned");
+    expect(result.issues.map((i) => i.type)).toContain("vague");
+  });
+
   it("returns no issues for a specific comment that fits the scores", () => {
     const good =
       "Picking accuracy was high with no errors at audit. Two late starts in week two, otherwise on time. Trained the new joiner on the cold-room SOP and shared handover notes every shift.";

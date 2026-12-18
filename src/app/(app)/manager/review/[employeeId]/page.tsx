@@ -66,7 +66,10 @@ async function ReviewEditor({ params, searchParams }: PageProps<"/manager/review
       <div className="grid gap-6 lg:grid-cols-3">
         <section className="rounded-xl border border-slate-200 bg-white p-6 lg:col-span-2">
           <ReviewForm
-            key={`${employeeId}-${month}`}
+            // Next keeps this page alive between visits (React <Activity>), so the form would keep
+            // its old state. Keying on the saved version makes it start again from the server's
+            // data whenever the review changes, e.g. right after it is saved.
+            key={`${employeeId}-${month}-${existing?.updatedAt ?? "new"}`}
             employeeId={employeeId}
             month={month}
             initialScores={existing?.scores}

@@ -2,6 +2,8 @@
 
 Monthly performance check-ins for a team of 20, built for the Crystal Group hiring assignment.
 
+**Live demo:** https://crystal-people-lite-orcin.vercel.app (password `demo123`, e.g. `anita` for the manager view)
+
 - **Managers** score each team member 1–5 on Output Quality, Attendance and Teamwork, and write a comment.
 - **Employees** see their score history, a trend chart and every comment in a timeline.
 - **AI Review Coach** checks a review _before_ it is saved: does the comment back up the scores? Is anything vague, copied from last month, or about the person rather than the work? The manager always has the final say.

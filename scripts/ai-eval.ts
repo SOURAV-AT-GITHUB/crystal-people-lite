@@ -7,8 +7,9 @@
  */
 import type { IssueType } from "@/lib/coach";
 import type { Scores, Viewer } from "@/lib/domain";
-import { currentMonthKey } from "@/lib/month";
+import { addMonths, currentMonthKey } from "@/lib/month";
 import { checkReview } from "@/lib/server/coach";
+import { checkConsistency, compareReviews } from "@/lib/server/consistency";
 import { findEmployeeByUsername } from "@/lib/server/dal/employees";
 import { listReviewsForEmployee } from "@/lib/server/dal/reviews";
 import { getGrowthSteps } from "@/lib/server/growth";
@@ -21,6 +22,8 @@ type Case = {
   avoid?: IssueType[];
   /** The issue of this type should come with a suggested score and/or a sentence frame. */
   suggest?: { type: IssueType; score?: boolean; sentence?: boolean };
+  /** Words from one of last month's requests that this comment should count as followed up. */
+  followedUp?: string;
 };
 
 const CASES: Case[] = [
@@ -37,7 +40,7 @@ const CASES: Case[] = [
     scores: { outputQuality: 4, attendance: 2, teamwork: 4 },
     comment:
       "Temperature logs were accurate all month and he trained Aditya on the cold-room SOP, which the night shift appreciated.",
-    expect: ["unexplained_score"],
+    expect: ["unexplained_score", "follow_up"],
     suggest: { type: "unexplained_score", sentence: true },
   },
   {
@@ -60,6 +63,46 @@ const CASES: Case[] = [
       "Picking accuracy was high with no errors at the audit. Two late starts in week two during the bus strike, otherwise on time. Agreed the loading sequence with dispatch at the start of each shift as asked, and the friction has stopped.",
     expect: [],
     avoid: ["mismatch", "vague", "personality", "unexplained_score"],
+    followedUp: "loading sequence",
+  },
+];
+
+// Two Teamwork 3s for opposite behaviour, and a 4/4/4 whose comment is only about output.
+const PLANTED = [
+  {
+    ref: "E1",
+    employeeId: "p1",
+    name: "Person A",
+    role: "Forklift operator",
+    scores: { outputQuality: 3, attendance: 4, teamwork: 3 },
+    comment:
+      "Putaway accuracy was average. Argued with the dispatch lead on the floor twice and refused to help unload a late truck.",
+  },
+  {
+    ref: "E2",
+    employeeId: "p2",
+    name: "Person B",
+    role: "Cold room associate",
+    scores: { outputQuality: 4, attendance: 4, teamwork: 3 },
+    comment:
+      "Temperature logs were accurate. Trained two new joiners on the cold-room SOP and covered a night shift for a sick colleague.",
+  },
+  {
+    ref: "E3",
+    employeeId: "p3",
+    name: "Person C",
+    role: "Dispatch coordinator",
+    scores: { outputQuality: 4, attendance: 4, teamwork: 4 },
+    comment: "Dispatch paperwork was complete and accurate for every truck this month.",
+  },
+  {
+    ref: "E4",
+    employeeId: "p4",
+    name: "Person D",
+    role: "Reefer driver",
+    scores: { outputQuality: 4, attendance: 3, teamwork: 4 },
+    comment:
+      "Deliveries were on schedule with no temperature breaches. Two late starts in week three. Helped the new driver plan routes.",
   },
 ];
 
@@ -83,6 +126,10 @@ async function main() {
     const types = result.issues.map((i) => i.type);
     const missing: string[] = c.expect.filter((t) => !types.includes(t));
     const unwanted = (c.avoid ?? []).filter((t) => types.includes(t));
+    if (c.followedUp) {
+      const f = result.followUps.find((x) => x.ask.toLowerCase().includes(c.followedUp!));
+      if (!f?.addressed) missing.push(`follow-up on "${c.followedUp}"`);
+    }
     if (c.suggest) {
       const issue = result.issues.find((i) => i.type === c.suggest!.type);
       if (c.suggest.score && !issue?.suggestedScore)
@@ -93,6 +140,10 @@ async function main() {
     if (!ok) failures++;
 
     console.log(`${ok ? "✓" : "✗"} ${c.name} (${result.source}, ${Date.now() - started} ms)`);
+    for (const f of result.followUps)
+      console.log(
+        `    follow-up ${f.addressed ? "✓" : "✗"} ${f.ask}${f.quote ? ` — "${f.quote}"` : ""}`,
+      );
     for (const d of result.dimensions)
       console.log(`    ${d.dimension}: ${d.stance}${d.quote ? ` — "${d.quote}"` : ""}`);
     for (const i of result.issues) {
@@ -109,7 +160,11 @@ async function main() {
   for (const username of ["sneha", "arjun", "ravi"]) {
     const person = await findEmployeeByUsername(username);
     if (!person) continue;
-    const [latest] = await listReviewsForEmployee(manager, person.id);
+    // November: the demo data's known comments, whatever has been saved since.
+    const latest = (await listReviewsForEmployee(manager, person.id)).find(
+      (r) => r.month === addMonths(month, -1),
+    );
+    if (!latest) continue;
     const steps = await getGrowthSteps(manager, latest.id, { fresh: true });
     console.log(`${person.name}, ${latest.month}: "${latest.comment}"`);
     if (!steps) {
@@ -124,6 +179,42 @@ async function main() {
     if (username === "sneha" && (steps.steps.length > 0 || steps.questions.length === 0)) {
       failures++;
       console.log("    ✗ expected questions only for a vague comment");
+    }
+    console.log();
+  }
+
+  const lastMonth = addMonths(month, -1);
+
+  // A planted case first, so the check is tested even if the real month happens to be consistent.
+  console.log("Consistency check (planted case)\n");
+  const planted = await compareReviews(PLANTED, lastMonth);
+  const kinds = planted.status === "ok" ? planted.findings.map((f) => f.kind) : [];
+  const plantedOk = kinds.includes("same_score_different_evidence");
+  if (!plantedOk) failures++;
+  console.log(
+    `    ${plantedOk ? "✓" : "✗"} ${planted.status}: ${kinds.join(", ") || "no findings"}`,
+  );
+  if (planted.status === "ok") {
+    for (const f of planted.findings) {
+      console.log(`    • [${f.kind}] ${f.dimension}: ${f.note}`);
+      for (const p of f.people) console.log(`        ${p.name} (${p.score}): "${p.quote}"`);
+    }
+  }
+  console.log();
+
+  console.log(`Consistency check (${lastMonth})\n`);
+  const started = Date.now();
+  const consistency = await checkConsistency(manager, lastMonth);
+  if (consistency.status !== "ok") {
+    failures++;
+    console.log(`    ✗ ${consistency.status}\n`);
+  } else {
+    console.log(
+      `    compared ${consistency.compared} reviews, ${consistency.findings.length} finding(s), ${Date.now() - started} ms`,
+    );
+    for (const f of consistency.findings) {
+      console.log(`    • [${f.kind}] ${f.dimension}: ${f.note}`);
+      for (const p of f.people) console.log(`        ${p.name} (${p.score}): "${p.quote}"`);
     }
     console.log();
   }

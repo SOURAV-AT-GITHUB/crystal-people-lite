@@ -272,6 +272,7 @@ export function checkWithAi(
   const previous = history[0]?.scores;
   const flagged = answer.issues.filter((i) => quoteIsIn(comment, i.quote));
   const vagueQuotes = flagged.filter((i) => i.type === "vague").map((i) => i.quote);
+  const labelQuotes = flagged.filter((i) => i.type === "personality").map((i) => i.quote);
 
   const dimensions = DIMENSIONS.map(({ key }) => {
     const none = { dimension: key, stance: "not_mentioned" as Stance, quote: "" };
@@ -280,6 +281,15 @@ export function checkWithAi(
     const quoteOk = quoteIsIn(comment, found.quote);
     // A contradiction or support claim has to point at real words in the comment.
     if (found.stance !== "not_mentioned" && !quoteOk) return none;
+    // A character label ("lazy") next to a low or middle score is criticism that fits the score,
+    // only badly worded: it is reported once, as a personality issue, not as a mismatch.
+    if (
+      found.stance === "contradicts" &&
+      scores[key] <= 3 &&
+      labelQuotes.some((q) => overlaps(q, found.quote))
+    ) {
+      return { dimension: key, stance: "supports" as Stance, quote: found.quote };
+    }
     // A phrase the AI itself calls vague ("good month") is not evidence for a score.
     if (found.stance === "supports" && vagueQuotes.some((q) => overlaps(q, found.quote))) {
       return none;

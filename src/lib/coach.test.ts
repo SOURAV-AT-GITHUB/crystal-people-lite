@@ -128,14 +128,14 @@ describe("checkWithAi", () => {
     expect(result.dimensions.find((d) => d.dimension === "teamwork")?.stance).toBe("not_mentioned");
   });
 
-  it("does not repeat a mismatch phrase as a personality issue", () => {
+  it("does not repeat a mismatch phrase as a vague issue", () => {
     const answer: AiAnswer = {
       dimensions: [{ dimension: "teamwork", stance: "contradicts", quote: "a great team player" }],
-      issues: [{ type: "personality", quote: "Ravi is a great team player", suggestion: "" }],
+      issues: [{ type: "vague", quote: "Ravi is a great team player", suggestion: "" }],
     };
     const types = checkWithAi(answer, scores, comment, history).issues.map((i) => i.type);
     expect(types).toContain("mismatch");
-    expect(types).not.toContain("personality");
+    expect(types).not.toContain("vague");
   });
 
   it("does not count a vague phrase as evidence for a score", () => {
@@ -301,5 +301,42 @@ describe("follow-ups on last month's requests", () => {
       [],
     );
     expect(result.followUps).toEqual([]);
+  });
+});
+
+describe("character labels next to a low score", () => {
+  const comment = "He is lazy and has a bad attitude with the dispatch team. Output was fine.";
+  const answer: AiAnswer = {
+    dimensions: [
+      {
+        dimension: "teamwork",
+        stance: "contradicts",
+        quote: "lazy and has a bad attitude",
+        fitsScore: 5,
+      },
+    ],
+    issues: [{ type: "personality", quote: "lazy", suggestion: "" }],
+  };
+
+  it("reports a personality issue, not a mismatch, when the score is low", () => {
+    const result = checkWithAi(
+      answer,
+      { outputQuality: 3, attendance: 3, teamwork: 2 },
+      comment,
+      history,
+    );
+    const types = result.issues.map((i) => i.type);
+    expect(types).toContain("personality");
+    expect(types).not.toContain("mismatch");
+  });
+
+  it("keeps the mismatch when the same words sit next to a high score", () => {
+    const result = checkWithAi(
+      answer,
+      { outputQuality: 3, attendance: 3, teamwork: 5 },
+      comment,
+      history,
+    );
+    expect(result.issues.map((i) => i.type)).toContain("mismatch");
   });
 });

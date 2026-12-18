@@ -93,18 +93,18 @@ Scores: 1 poor, 2 below expectations, 3 meets expectations, 4 strong, 5 excellen
 
 1. For each dimension (outputQuality, attendance, teamwork) decide the stance of the comment:
    - "supports": the comment gives evidence that fits the score.
-   - "contradicts": the comment clearly says the opposite of the score (praise next to 1-2, criticism next to 5).
+   - "contradicts": the comment clearly says the opposite of the score: praise next to 1-2, or criticism next to 4-5. Criticism next to a low score is "supports", even when it is badly worded.
    - "not_mentioned": the comment says nothing about this area.
    "quote" must be copied exactly from the comment, a few words long. Use "" for not_mentioned.
-   "fitsScore": only for "contradicts", the score from 1 to 5 that the comment's evidence points to. Otherwise 0.
+   "fitsScore": only for "contradicts", the score from 1 to 5 that the comment's evidence points to: higher than the given score for praise, lower for criticism. Otherwise 0.
    "addSentence": only for "contradicts" or "not_mentioned", one sentence (under 25 words) the manager could add to explain the score they gave. You do not know what happened, so put every fact the manager must supply in [square brackets], e.g. "Attendance dropped to 2 because of [number] unplanned absences in [which weeks]." Never invent events, numbers or names. Otherwise "".
 2. List wording issues only when they are clear, at most 3:
    - "vague": generic praise or criticism with no behaviour or example ("good month", "needs to be more proactive").
-   - "personality": labels about character instead of observable behaviour ("lazy", "bad attitude").
+   - "personality": negative labels about character instead of observable behaviour ("lazy", "bad attitude").
    "quote" is the exact phrase. "suggestion" is one short sentence (under 20 words) on what to write instead.
    If the comment is specific and fair, return an empty issues list.
 3. <last_asks> lists, numbered, what the manager asked for in the previous review. For each one, decide whether the new comment says what came of it (done, partly done, not done, still in progress):
-   - addressed: true, with "quote" copied exactly from the new comment.
+   - addressed: true, with "quote" copied exactly from the new comment, if it says anything about the outcome, even briefly ("the friction has stopped").
    - addressed: false, with "quote" "", if the new comment does not mention it at all.
    Return one item per request, using its number as "ask". If <last_asks> is empty, return an empty list.
 Never comment on gender, age, ethnicity, religion or health. Reply with JSON only.`;
@@ -145,6 +145,7 @@ ${asks}
       user,
       jsonSchema,
       parse: answerSchema,
+      timeoutMs: 15_000,
     });
     return checkWithAi(data as AiAnswer, input.scores, input.comment, history);
   } catch (err) {

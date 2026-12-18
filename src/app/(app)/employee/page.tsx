@@ -199,7 +199,7 @@ function TimelineItem({
           </div>
         )}
 
-        <GrowthSteps reviewId={review.id} initial={steps} auto={autoSteps} />
+        <GrowthSteps key={review.updatedAt} reviewId={review.id} initial={steps} auto={autoSteps} />
       </article>
     </li>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef } from "react";
+import { useActionState, useLayoutEffect, useRef } from "react";
 import { Spinner } from "@/components/skeleton";
 import { login, type LoginState } from "./actions";
 
@@ -15,6 +15,15 @@ export function LoginForm({ demoPassword }: { demoPassword: string }) {
   const [state, action, pending] = useActionState<LoginState, FormData>(login, {});
   const usernameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+
+  // Next keeps this page alive (hidden) after sign-in. Clear the password when it is hidden,
+  // so it isn't left in the page or shown again after signing out.
+  useLayoutEffect(() => {
+    const password = passwordRef.current;
+    return () => {
+      if (password) password.value = "";
+    };
+  }, []);
 
   function fill(username: string) {
     if (usernameRef.current) usernameRef.current.value = username;

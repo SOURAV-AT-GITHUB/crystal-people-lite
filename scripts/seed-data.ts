@@ -2,12 +2,14 @@
  * Demo data for Crystal People Lite: 1 manager, 20 employees, ~6 months of reviews.
  * Everything here is made up. The data is deterministic, so re-running the seed gives the same result.
  *
- * A few employees have hand-written "story" histories so every feature has something to show:
+ * Every comment is unique and written for the person's role. A few employees have hand-written
+ * "story" histories so every feature has something to show:
  *   ravi   – explicit asks month to month, plus one comment that contradicts its scores (Oct)
  *   arjun  – attendance declining over the last three months
  *   sneha  – vague comments with nothing to act on
  *   vikram – the same comment copy-pasted two months running (Oct, Nov)
  *   rahul  – asks followed through, scores improving
+ * November also has planted cases for the scoring-consistency check (NOVEMBER_PLANTS).
  */
 
 export type Scores = [outputQuality: number, attendance: number, teamwork: number];
@@ -321,77 +323,7 @@ export const PROFILES: Record<string, { base: Scores; trend: Scores }> = {
 const WOBBLE = [0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0];
 
 type Band = "low" | "mid" | "high";
-
-const SENTENCES: Record<"output" | "attendance" | "teamwork", Record<Band, string[]>> = {
-  output: {
-    high: [
-      "Output quality was excellent, with zero picking errors on cold-room orders.",
-      "Batch records and paperwork were complete and accurate all month.",
-      "Work was consistently accurate; QA found no issues in spot checks.",
-      "Very careful with temperature-sensitive stock, nothing left out of range.",
-    ],
-    mid: [
-      "Output quality was acceptable, with a couple of labelling errors caught at dispatch.",
-      "Mostly accurate work, though two batch records needed corrections.",
-      "Quality was steady, but checks were sometimes rushed near the end of the shift.",
-      "Work met the standard; one pallet was put away in the wrong zone.",
-    ],
-    low: [
-      "Several picking errors reached dispatch and had to be reworked.",
-      "Temperature logs had gaps on several days, which is a compliance risk.",
-      "Quality slipped: three batch records were incomplete at audit.",
-      "Two loads left without the required pre-cooling checks.",
-    ],
-  },
-  attendance: {
-    high: [
-      "Attendance was perfect, on time for every shift.",
-      "Reliable attendance, and covered an extra weekend shift when we were short.",
-      "Always on time and present for every handover.",
-      "Full attendance this month with no late starts.",
-    ],
-    mid: [
-      "Attendance was mostly fine, with two late arrivals.",
-      "Took one unplanned leave day; otherwise punctual.",
-      "A few late starts on night shifts, informed in advance each time.",
-      "Attendance was okay but missed one handover meeting.",
-    ],
-    low: [
-      "Arrived late on five shifts and missed two without notice.",
-      "Attendance is a concern: three unplanned absences this month.",
-      "Repeated late starts meant the previous shift had to stay back.",
-      "Missed the Monday handover three weeks in a row.",
-    ],
-  },
-  teamwork: {
-    high: [
-      "Great teamwork: trained two new joiners on the cold-room SOP.",
-      "Very supportive of the team and stepped in to help dispatch during the peak.",
-      "Communicates clearly at handover and helps others without being asked.",
-      "Worked well with the QA team to close audit findings quickly.",
-    ],
-    mid: [
-      "Works fine with the team but rarely shares updates at handover.",
-      "Collaborates when asked; could be more proactive in helping the shift.",
-      "Teamwork was okay; one disagreement over zone allocation was resolved.",
-      "Gets along with colleagues but tends to work alone.",
-    ],
-    low: [
-      "Did not share handover notes, which caused confusion on the next shift.",
-      "Had two conflicts with the dispatch team that needed my involvement.",
-      "Rarely helps colleagues during peak loads.",
-      "Ignored the team's request to follow the new labelling process.",
-    ],
-  },
-};
-
-const ASKS = {
-  output: "For next month: double-check batch labels before every dispatch.",
-  attendance: "For next month: be on time for every shift handover.",
-  teamwork: "For next month: write a short handover note at the end of each shift.",
-} as const;
-
-const DIMENSIONS = ["output", "attendance", "teamwork"] as const;
+type Pools = Record<Band, string[]>;
 
 const clamp = (n: number) => Math.min(5, Math.max(1, Math.round(n)));
 const band = (score: number): Band => (score <= 2 ? "low" : score === 3 ? "mid" : "high");
@@ -418,35 +350,500 @@ function scoreSeries(username: string, employeeIndex: number, monthIndex: number
   return series;
 }
 
-export function generatedReview(username: string, employeeIndex: number, monthIndex: number) {
-  const scores = scoreSeries(username, employeeIndex, monthIndex)[monthIndex];
+// ---------------------------------------------------------------------------
+// Comment writing: role-specific output sentences, shared attendance and teamwork sentences.
+// Placeholders: {n} {n2} small counts, {w} {w2} week numbers, {day}, {colleague}, {event},
+// {month} (month name), {skill} and {topic} (per role).
+// ---------------------------------------------------------------------------
 
-  const parts: string[] = DIMENSIONS.map((dim, d) => {
-    const pool = SENTENCES[dim][band(scores[d])];
-    return pool[(employeeIndex * 7 + monthIndex * 3 + d) % pool.length];
-  });
+type Family =
+  | "coldroom"
+  | "forklift"
+  | "quality"
+  | "dispatch"
+  | "driver"
+  | "inventory"
+  | "maintenance"
+  | "service"
+  | "supervisor";
 
-  // Add an explicit ask on the weakest area every other month, when there is room to improve.
-  const weakest = scores.indexOf(Math.min(...scores));
-  if (scores[weakest] <= 3 && (employeeIndex + monthIndex) % 2 === 0) {
-    parts.push(ASKS[DIMENSIONS[weakest]]);
-  }
+const FAMILY_BY_ROLE: Record<string, Family> = {
+  "Cold Room Operator": "coldroom",
+  "Warehouse Associate": "coldroom",
+  "Forklift Operator": "forklift",
+  "Quality Inspector": "quality",
+  "Temperature Monitoring Analyst": "quality",
+  "Dispatch Coordinator": "dispatch",
+  "Logistics Planner": "dispatch",
+  "Reefer Truck Driver": "driver",
+  "Inventory Controller": "inventory",
+  "Maintenance Technician": "maintenance",
+  "Customer Service Executive": "service",
+  "Shift Supervisor": "supervisor",
+};
 
-  return { scores, comment: parts.join(" ") };
+const ROLE: Record<Family, { output: Pools; skill: string[]; topic: string[]; ask: string }> = {
+  coldroom: {
+    ask: "For next month: check FEFO order on every rack before the first pick.",
+    skill: ["the cold-room SOP", "FEFO rotation", "the temperature log sheet"],
+    topic: ["rack allocation", "break timings", "who logs the 2 a.m. reading"],
+    output: {
+      high: [
+        "Kept every cold-room zone between 2 and 8 °C and logged each reading on time.",
+        "No picking errors across about {n}00 cold-room orders.",
+        "FEFO rotation was spot on, with no expiry write-offs in {month}.",
+        "Temperature logs were complete for every shift and the {month} audit found nothing.",
+        "Caught a failing door seal in week {w} before any stock went out of range.",
+      ],
+      mid: [
+        "{n} labelling errors were caught at dispatch before they left the dock.",
+        "Logs were complete, but readings on {n} night shifts were entered late.",
+        "One pallet sat outside the cold room for about 20 minutes during the week {w} rush.",
+        "Picking was accurate, though FEFO rotation was missed on one rack in week {w}.",
+      ],
+      low: [
+        "{n} picking errors reached customers and had to be reworked.",
+        "Temperature logs had gaps on {n} days, which is a compliance risk.",
+        "Stock was left on the dock out of range twice in week {w}.",
+        "The {month} audit found {n} expired cartons that should have gone out first.",
+      ],
+    },
+  },
+  forklift: {
+    ask: "For next month: do the pre-shift truck check every shift and log it.",
+    skill: [
+      "reach-truck putaway",
+      "the pallet inspection checklist",
+      "safe stacking in the freezer",
+    ],
+    topic: ["aisle priority", "charging-bay slots", "the putaway sequence"],
+    output: {
+      high: [
+        "Safe, accurate putaway: no damaged pallets and no wrong-zone placements.",
+        "Moved the week {w} inbound surge without a single incident.",
+        "Daily truck checks were done every shift and logged properly.",
+        "Freezer putaway was accurate all month, which kept picking fast.",
+      ],
+      mid: [
+        "{n} pallets were put away in the wrong zone and had to be moved.",
+        "Putaway was mostly accurate, but the pre-shift truck check was skipped twice.",
+        "One minor rack bump in week {w}; no damage, but it was reported late.",
+        "Steady work, although putaway slowed down noticeably on night shifts.",
+      ],
+      low: [
+        "Damaged {n} pallets in the freezer aisle this month.",
+        "{n} wrong-zone putaways caused picking delays the next morning.",
+        "Skipped the daily truck check on most shifts in week {w}.",
+        "A near-miss at the loading dock in week {w} was not reported until the next day.",
+      ],
+    },
+  },
+  quality: {
+    ask: "For next month: sign off every report on the day of inspection.",
+    skill: ["data-logger downloads", "the deviation report template", "probe calibration"],
+    topic: ["release sign-off", "how deviations are graded", "sampling frequency"],
+    output: {
+      high: [
+        "Closed {n} deviation reports within 24 hours, all with clear root causes.",
+        "Every inbound shipment in {month} was inspected and signed off on time.",
+        "Spotted a drifting probe in week {w} before it affected any release.",
+        "Inspection records were complete and the customer audit passed with no findings.",
+      ],
+      mid: [
+        "Inspections were thorough, but {n} reports were signed off a day late.",
+        "Two deviation reports needed rework because the root cause was unclear.",
+        "Logger data was reviewed, though the week {w} downloads were done late.",
+        "Release checks were accurate but slowed dispatch on {n} mornings.",
+      ],
+      low: [
+        "{n} shipments were released before the temperature data was reviewed.",
+        "Deviation reports were left open for over a week on {n} occasions.",
+        "Missed an excursion on a vaccine shipment in week {w} that a customer later reported.",
+        "Inspection records were incomplete for most of {month}.",
+      ],
+    },
+  },
+  dispatch: {
+    ask: "For next month: have the loading plan ready before each shift starts.",
+    skill: ["the route planning sheet", "the loading sequence board", "carrier booking"],
+    topic: ["loading order", "slot bookings", "late-order cut-offs"],
+    output: {
+      high: [
+        "{n}8 of {n}9 dispatches left on schedule, and the one delay was flagged early.",
+        "Route plans were ready before every shift, with no missed delivery windows.",
+        "Handled the week {w} order spike without a single missed slot.",
+        "Dispatch paperwork was complete for every truck in {month}.",
+      ],
+      mid: [
+        "{n} trucks left late because loading plans changed at the last minute.",
+        "Planning was solid, though two route sheets had wrong customer addresses.",
+        "Slots were booked on time, but week {w} needed a lot of re-planning.",
+        "Most dispatches were on time; {n} customers were not told about delays.",
+      ],
+      low: [
+        "{n} delivery windows were missed because trucks were not booked in time.",
+        "Loading plans were not ready on {n} mornings, so drivers waited at the dock.",
+        "Sent a load to the wrong customer in week {w}.",
+        "Dispatch records for {month} had gaps that the auditor flagged.",
+      ],
+    },
+  },
+  driver: {
+    ask: "For next month: pre-cool the reefer before every load and call customers ahead.",
+    skill: [
+      "the reefer pre-cooling routine",
+      "the new delivery route",
+      "the temperature printout process",
+    ],
+    topic: ["route changes", "call-ahead times", "who unloads at the customer"],
+    output: {
+      high: [
+        "All {n}0 deliveries on time with complete reefer printouts.",
+        "No temperature breaches all month and the reefer was pre-cooled before every load.",
+        "Two customers thanked us for the careful unloading in week {w}.",
+        "Delivery paperwork came back complete and signed every day.",
+      ],
+      mid: [
+        "{n} deliveries were late, mostly from traffic, but the customer was not called.",
+        "Printouts were handed in, though {n} were missing a customer signature.",
+        "Pre-cooling was skipped once in week {w}; the load stayed in range.",
+        "On-time delivery was good, but fuel logs were incomplete.",
+      ],
+      low: [
+        "{n} loads arrived above temperature because the reefer was not pre-cooled.",
+        "Temperature printouts were missing for {n} deliveries.",
+        "A customer refused a load in week {w} after a temperature excursion.",
+        "Took an unapproved route twice and missed delivery windows.",
+      ],
+    },
+  },
+  inventory: {
+    ask: "For next month: get every stock adjustment approved before posting it.",
+    skill: ["cycle counting", "the WMS adjustment screen", "the expiry report"],
+    topic: ["count schedules", "who approves adjustments", "bin labelling"],
+    output: {
+      high: [
+        "Cycle counts matched the system at 99.{n}% accuracy.",
+        "Found and fixed {n} mislabelled bins before they caused picking errors.",
+        "The month-end stock report was on time and needed no corrections.",
+        "Expiry reports went out every Monday, so nothing went to waste in {month}.",
+      ],
+      mid: [
+        "Counts were accurate, but {n} adjustments were posted without approval.",
+        "The month-end report was a day late in {month}.",
+        "Most bins were counted on schedule; the freezer zone slipped in week {w}.",
+        "Accuracy was fine, though variances were explained only when asked.",
+      ],
+      low: [
+        "Stock accuracy dropped to 9{n}% and {n2} variances are still unexplained.",
+        "Cycle counts were skipped for most of week {w}.",
+        "Posted {n} large adjustments without investigating the cause.",
+        "The expiry report was not sent for {n} weeks, and stock had to be written off.",
+      ],
+    },
+  },
+  maintenance: {
+    ask: "For next month: write a root-cause note for every fault you close.",
+    skill: ["compressor fault-finding", "the defrost cycle settings", "alarm resets"],
+    topic: ["job priority", "spare-part orders", "call-out rotas"],
+    output: {
+      high: [
+        "Responded to every cold-room alarm within 15 minutes.",
+        "All preventive maintenance was done by the 1{n}th, with notes for each job.",
+        "Fixed a recurring dock-door sensor fault in week {w} that had been open for months.",
+        "No unplanned cold-room downtime in {month}.",
+      ],
+      mid: [
+        "Jobs were done well, but {n} preventive checks slipped to the next week.",
+        "Fault notes were brief and missed the root cause on {n} jobs.",
+        "A compressor fault in week {w} took longer than expected to diagnose.",
+        "Response times were good, though spare parts were ordered late twice.",
+      ],
+      low: [
+        "{n} faults were closed without a fix and came back within days.",
+        "Preventive maintenance was not done for {n} cold rooms.",
+        "A freezer was down for {n} hours in week {w} because the call-out was missed.",
+        "Maintenance records were not updated for most of {month}.",
+      ],
+    },
+  },
+  service: {
+    ask: "For next month: log every complaint on the same day.",
+    skill: ["the complaint log", "the order-tracking screen", "escalation templates"],
+    topic: ["escalation rules", "call coverage", "who owns a complaint"],
+    output: {
+      high: [
+        "Resolved {n}0 customer queries with no repeat calls.",
+        "Every complaint was logged and closed within two days.",
+        "A key account praised the updates during the week {w} delays.",
+        "Order-status updates went out before customers had to ask.",
+      ],
+      mid: [
+        "Queries were handled politely, but {n} complaints stayed open over a week.",
+        "Responses were accurate, though callbacks were missed on {n} days.",
+        "Handled the week {w} rush, but some updates went out late.",
+        "Complaint notes were brief and hard to follow for the next shift.",
+      ],
+      low: [
+        "{n} complaints were not logged, and one customer escalated to the director.",
+        "Customers were given wrong delivery times on {n} occasions.",
+        "Missed callbacks to a key account for most of week {w}.",
+        "The complaint backlog doubled in {month}.",
+      ],
+    },
+  },
+  supervisor: {
+    ask: "For next month: publish the rota by Thursday every week.",
+    skill: ["shift planning", "the incident report form", "the handover meeting"],
+    topic: ["shift rotas", "overtime approvals", "task allocation"],
+    output: {
+      high: [
+        "Shifts were fully staffed and every handover meeting started on time.",
+        "The team hit all dispatch cut-offs in {month}.",
+        "Incident reports were complete and closed within 48 hours.",
+        "Planned the week {w} peak well; no overtime was needed.",
+      ],
+      mid: [
+        "Shifts ran well, but rotas were published late on {n} weeks.",
+        "Incident reports were done, though {n} were missing actions.",
+        "Handover meetings were often rushed in week {w}.",
+        "Cut-offs were met, but at the cost of unplanned overtime.",
+      ],
+      low: [
+        "{n} shifts ran short because the rota was not covered in time.",
+        "Incident reports were not filed for {n} near-misses.",
+        "Handover meetings were skipped for most of week {w}.",
+        "Overtime ran well over budget in {month} without approval.",
+      ],
+    },
+  },
+};
+
+const ATTENDANCE: Pools = {
+  high: [
+    "On time for every one of the 2{n} shifts this month.",
+    "No late starts or absences, and covered an extra {day} shift when we were short.",
+    "Full attendance and at every handover meeting in {month}.",
+    "Present and punctual every day; swapped a shift to cover {colleague}'s leave.",
+    "Perfect attendance again, including the week {w} night rota.",
+    "Never late in {month}, and stayed back once in week {w} to finish a handover.",
+    "Reliable as always: every shift covered, nothing missed.",
+    "Full attendance; also took {colleague}'s {day} shift at short notice.",
+    "Punctual all month and joined every safety briefing.",
+  ],
+  mid: [
+    "Late twice in week {w}, both times with notice.",
+    "Took one unplanned leave day in week {w}; otherwise punctual.",
+    "{n} late starts on night shifts this month.",
+    "Missed one handover meeting in week {w} but was on time otherwise.",
+    "Attendance was fine apart from leaving early on {n} days.",
+  ],
+  low: [
+    "Late on {n} shifts and absent once without notice.",
+    "{n} unplanned absences this month left the shift short.",
+    "Late starts in weeks {w} and {w2} meant the previous shift had to stay back.",
+    "Missed the Monday handover {n} weeks running.",
+    "Absent on {n} days without informing the supervisor.",
+  ],
+};
+
+const TEAMWORK: Pools = {
+  high: [
+    "Trained {colleague} on {skill} and checked in with them all week.",
+    "Stepped in to help {colleague} during the {event} peak without being asked.",
+    "Handover notes were clear every shift; {colleague}'s team said so.",
+    "Worked with {colleague} to sort out {topic} calmly and quickly.",
+    "Always the first to help when another shift falls behind.",
+    "Shared a simple fix for {topic} that the whole shift now uses.",
+    "Patient with new joiners; {colleague} said the {skill} walkthrough really helped.",
+    "Kept the team calm during the {event} rush and made sure everyone had breaks.",
+    "Gave clear, written handovers to {colleague} every evening in week {w}.",
+  ],
+  mid: [
+    "Helps when asked, but rarely offers during peaks.",
+    "One disagreement with {colleague} over {topic} was settled at the shift meeting.",
+    "Handover notes were short and missed details on {n} days.",
+    "Gets along with the team but tends to work alone.",
+    "Shares updates with the team, though not always in time.",
+  ],
+  low: [
+    "Did not share handover notes in week {w}, which confused the next shift.",
+    "Two arguments with {colleague} over {topic} needed my involvement.",
+    "Did not help unload during the {event} peak when asked.",
+    "Ignored the agreed {topic} process twice after reminders.",
+    "Colleagues have raised concerns about the tone used at handover.",
+  ],
+};
+
+const ASKS: Record<"output" | "attendance" | "teamwork", string[]> = {
+  output: [
+    "{roleAsk}",
+    "{roleAsk}",
+    "For next month: please use the checklist on every shift, not just busy ones.",
+  ],
+  attendance: [
+    "For next month: be on time for every shift handover.",
+    "For next month: tell the supervisor before the shift if you will be late.",
+    "For next month: plan leave in advance and tell me early.",
+  ],
+  teamwork: [
+    "For next month: write a short handover note at the end of each shift.",
+    "For next month: raise disagreements with me instead of on the floor.",
+    "For next month: pair with {colleague} on {skill} once a week.",
+  ],
+};
+
+const OPENERS: Record<Band, string[]> = {
+  high: ["{first} had a strong month.", "Another good month from {first}.", "Very good month."],
+  mid: [
+    "A mixed month for {first}.",
+    "Steady month with some gaps.",
+    "Some good work, some to fix.",
+  ],
+  low: [
+    "A difficult month.",
+    "{first} had a hard month.",
+    "This month needs a proper conversation.",
+  ],
+};
+
+const EVENTS = ["Diwali", "month-end", "vaccine shipment", "festive", "weekend", "monsoon"];
+const DAYS = ["Sunday", "Saturday", "holiday", "night"];
+const AREAS = ["output", "attendance", "teamwork"] as const;
+
+/** Small deterministic random numbers, so the seed gives the same data every time. */
+function rng(seed: string) {
+  let h = 2166136261;
+  for (const ch of seed) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    return ((h ^= h >>> 16) >>> 0) / 4294967296;
+  };
 }
+
+function monthName(monthIndex: number) {
+  const month = HISTORY_MONTHS[monthIndex] ?? PARTIAL_MONTH;
+  return new Date(`${month}T00:00:00Z`).toLocaleString("en-GB", {
+    month: "long",
+    timeZone: "UTC",
+  });
+}
+
+function writeComment(username: string, monthIndex: number, scores: Scores, attempt: number) {
+  const me = EMPLOYEES.find((e) => e.username === username)!;
+  const family = FAMILY_BY_ROLE[me.role];
+  const role = ROLE[family];
+  const random = rng(`${username}:${monthIndex}:${attempt}`);
+  const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)];
+  const colleagues = EMPLOYEES.filter((e) => e.username !== username).map(
+    (e) => e.name.split(" ")[0],
+  );
+
+  const fill = (template: string) =>
+    template
+      .replaceAll("{roleAsk}", role.ask)
+      .replaceAll("{first}", me.name.split(" ")[0])
+      .replaceAll("{n2}", String(2 + Math.floor(random() * 3)))
+      .replaceAll("{n}", String(2 + Math.floor(random() * 4)))
+      .replaceAll("{w2}", String(3 + Math.floor(random() * 2)))
+      .replaceAll("{w}", String(1 + Math.floor(random() * 2)))
+      .replaceAll("{day}", pick(DAYS))
+      .replaceAll("{colleague}", pick(colleagues))
+      .replaceAll("{event}", pick(EVENTS))
+      .replaceAll("{month}", monthName(monthIndex))
+      .replaceAll("{skill}", pick(role.skill))
+      .replaceAll("{topic}", pick(role.topic));
+
+  // "2 late starts…" reads badly at the start of a sentence: write it as a word.
+  const WORDS: Record<string, string> = { "2": "Two", "3": "Three", "4": "Four", "5": "Five" };
+  const tidy = (text: string) =>
+    text.replace(/(^|[.!?] )([2-5]) /g, (_, lead: string, n: string) => `${lead}${WORDS[n]} `);
+
+  const pools = [role.output, ATTENDANCE, TEAMWORK];
+  const parts = AREAS.map((_, d) => fill(pick(pools[d][band(scores[d])])));
+
+  // Vary the order a little: weakest area first in about a third of reviews.
+  const weakest = scores.indexOf(Math.min(...scores));
+  if (random() < 0.35 && weakest > 0) parts.unshift(...parts.splice(weakest, 1));
+
+  const average = (scores[0] + scores[1] + scores[2]) / 3;
+  const overall: Band = average >= 4 ? "high" : average >= 3 ? "mid" : "low";
+  if (random() < 0.4) parts.unshift(fill(pick(OPENERS[overall])));
+
+  // An explicit request on the weakest area about every other month, when there is room to improve.
+  if (scores[weakest] <= 3 && random() < 0.55) parts.push(fill(pick(ASKS[AREAS[weakest]])));
+
+  return tidy(parts.join(" "));
+}
+
+export function generatedReview(
+  username: string,
+  employeeIndex: number,
+  monthIndex: number,
+  used: Set<string> = new Set(),
+) {
+  const scores = scoreSeries(username, employeeIndex, monthIndex)[monthIndex];
+  // Re-roll the wording if it happens to match a comment already written.
+  for (let attempt = 0; ; attempt++) {
+    const comment = writeComment(username, monthIndex, scores, attempt);
+    if (!used.has(comment) || attempt > 50) return { scores, comment };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Planted November cases for the scoring-consistency check (see the README).
+// ---------------------------------------------------------------------------
+
+export const NOVEMBER_PLANTS: Record<string, { scores: Scores; comment: string }> = {
+  // Same Teamwork 3 for opposite behaviour: Suresh helped a lot, Manoj argued and refused to help.
+  suresh: {
+    scores: [2, 3, 3],
+    comment:
+      "Three picking errors reached customers and had to be reworked. Late twice in week 3, once without notice. Trained Aditya on the cold-room SOP over two weeks and covered the dock during the Diwali peak without being asked.",
+  },
+  manoj: {
+    scores: [3, 3, 3],
+    comment:
+      "Two deliveries were late from traffic and the customer was not called. One unplanned leave day in week 2. Argued with the dispatch team at the gate twice and refused to help unload a late truck.",
+  },
+  // 4 in every area, but the comment only talks about output.
+  pooja: {
+    scores: [4, 4, 4],
+    comment:
+      "Cycle counts matched the system at 99.4% accuracy and the month-end stock report needed no corrections. Found and fixed four mislabelled bins in the freezer zone before they caused picking errors.",
+  },
+  // The same attendance record scored 3 for Karan and 5 for Fatima.
+  karan: {
+    scores: [4, 3, 4],
+    comment:
+      "Safe, accurate putaway with no damaged pallets. One late start in week 2, informed in advance; otherwise on time. Helped Farhan plan the loading sequence during the month-end rush.",
+  },
+  fatima: {
+    scores: [4, 5, 4],
+    comment:
+      "Every inbound shipment was inspected and signed off on time. One late start in week 2, with notice; on time for every other shift. Worked with Kavya to close two audit findings early.",
+  },
+};
 
 export function buildReviews(): SeedReview[] {
   const reviews: SeedReview[] = [];
+  const used = new Set<string>();
+  const novemberIndex = HISTORY_MONTHS.length - 1;
 
   EMPLOYEES.forEach(({ username }, employeeIndex) => {
     HISTORY_MONTHS.forEach((month, monthIndex) => {
       const entry =
-        STORIES[username]?.[monthIndex] ?? generatedReview(username, employeeIndex, monthIndex);
+        STORIES[username]?.[monthIndex] ??
+        (monthIndex === novemberIndex ? NOVEMBER_PLANTS[username] : undefined) ??
+        generatedReview(username, employeeIndex, monthIndex, used);
+      used.add(entry.comment);
       reviews.push({ username, month, ...entry });
     });
 
     if (PARTIAL_MONTH_DONE.includes(username)) {
-      const entry = generatedReview(username, employeeIndex, HISTORY_MONTHS.length);
+      const entry = generatedReview(username, employeeIndex, HISTORY_MONTHS.length, used);
+      used.add(entry.comment);
       reviews.push({ username, month: PARTIAL_MONTH, ...entry });
     }
   });
